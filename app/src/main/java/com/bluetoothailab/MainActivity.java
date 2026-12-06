@@ -193,10 +193,15 @@ public class MainActivity extends Activity {
         status=Ui.label(this,getString(R.string.state_ready),Ui.MUTED,10f,.08f,true); status.setSingleLine(true); status.setEllipsize(TextUtils.TruncateAt.END); status.setPadding(dp(10),dp(5),dp(10),dp(5)); status.setBackground(Ui.chip(Ui.MUTED,dp(8)));
         telemetry.addView(status,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout scanRow=new LinearLayout(this); scanRow.setOrientation(LinearLayout.HORIZONTAL); scanRow.setGravity(Gravity.CENTER_VERTICAL);
+        if(stacked){
+            // Match the connection chip's inset and height so the two status rows form one tidy stack.
+            scanRow.setPadding(dp(10),dp(5),dp(10),dp(5));
+            scanRow.setBackground(Ui.rounded(Ui.SURFACE,dp(8),Math.max(1,dp(1)),Ui.STROKE));
+        }
         scanDot=new View(this); scanDot.setBackground(Ui.rounded(Ui.MUTED,dp(4),0,0));
-        LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(dp(5),dp(5)); dlp.setMargins(stacked?0:dp(12),stacked?dp(7):0,dp(6),0); scanRow.addView(scanDot,dlp);
+        LinearLayout.LayoutParams dlp=new LinearLayout.LayoutParams(dp(5),dp(5)); dlp.setMargins(stacked?0:dp(12),0,dp(6),0); scanRow.addView(scanDot,dlp);
         scanStatus=Ui.label(this,getString(R.string.scan_idle),Ui.MUTED,10f,.10f,true); scanStatus.setSingleLine(true); scanStatus.setEllipsize(TextUtils.TruncateAt.END); scanRow.addView(scanStatus);
-        telemetry.addView(scanRow);
+        LinearLayout.LayoutParams srp=new LinearLayout.LayoutParams(-2,-2); if(stacked)srp.setMargins(0,dp(6),0,0); telemetry.addView(scanRow,srp);
         LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-1,-2); tlp.setMargins(0,dp(10),0,0); header.addView(telemetry,tlp);
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
         View hair=new View(this); hair.setBackgroundColor(Ui.STROKE); root.addView(hair,new LinearLayout.LayoutParams(-1,Math.max(1,dp(1))));

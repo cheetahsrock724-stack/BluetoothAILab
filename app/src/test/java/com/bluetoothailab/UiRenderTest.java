@@ -77,6 +77,30 @@ public class UiRenderTest {
 
 
 
+
+    /** At 2x on a 360dp phone the two header status rows read as one left-aligned stack. */
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xxhdpi", fontScale = 2.0f)
+    public void headerTelemetryStacksCleanly() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        layout(activity, 1080, 2220);
+        android.widget.TextView status = (android.widget.TextView) privateField(activity, "status");
+        android.widget.TextView scanStatus = (android.widget.TextView) privateField(activity, "scanStatus");
+        android.widget.LinearLayout telemetry = (android.widget.LinearLayout) status.getParent();
+        android.view.View scanRow = (android.view.View) scanStatus.getParent();
+        assertEquals("the status rows must stack at 2x", android.widget.LinearLayout.VERTICAL,
+                telemetry.getOrientation());
+        int inset = Math.round(activity.getResources().getDisplayMetrics().density * 10f);
+        assertEquals("both rows need the same internal inset",
+                status.getLeft() + status.getPaddingLeft(),
+                scanRow.getLeft() + scanRow.getPaddingLeft());
+        assertTrue("the scan row needs a gap below the connection chip",
+                scanRow.getTop() >= status.getBottom() + inset / 2);
+        assertTrue("the scan row must stay inside the header", scanRow.getRight() <= telemetry.getWidth());
+        assertEquals("the scan label must stay on one line", 1, scanStatus.getLayout().getLineCount());
+        render(activity, "34-scale2-header", 1080, 2220);
+    }
+
     /** A single populated control card, laid out directly so its action row can be inspected. */
     @Test
     public void renderPanelControlCard() throws Exception {
