@@ -1,0 +1,33 @@
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- corner brackets -->
+    <path
+        android:pathData="M31,37V31H37 M71,31H77V37 M77,71V77H71 M37,77H31V71"
+        android:strokeAlpha="0.55"
+        android:strokeColor="#00D5E8"
+        android:strokeLineCap="square"
+        android:strokeWidth="1.6" />
+    <!-- magenta targeting ring -->
+    <path
+        android:pathData="M54,28 A26,26 0 1,1 53.99,28"
+        android:strokeAlpha="0.45"
+        android:strokeColor="#FF2D78"
+        android:strokeWidth="0.9" />
+    <!-- Bluetooth rune -->
+    <group
+        android:scaleX="2.05"
+        android:scaleY="2.05"
+        android:translateX="28.68"
+        android:translateY="28.4">
+        <path
+            android:fillColor="#00D5E8"
+            android:pathData="M17.71,7.71L12,2h-1v7.59L6.41,5 5,6.41 10.59,12 5,17.59 6.41,19 11,14.41V22h1l5.71,-5.71 -4.3,-4.29 4.3,-4.29z" />
+    </group>
+    <!-- on-ring observation marker -->
+    <path
+        android:fillColor="#FF2D78"
+        android:pathData="M75.3,66.4 m-2.4,0 a2.4,2.4 0 1,0 4.8,0 a2.4,2.4 0 1,0 -4.8,0" />
+</vector>
