@@ -355,22 +355,22 @@ public class MainActivity extends Activity {
     private void openAppSettings(){try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception e){toast("Android settings could not be opened.");log("Could not open app settings: "+e.getMessage());}}
     private String permissionName(String p){if(Manifest.permission.BLUETOOTH_SCAN.equals(p))return "BLUETOOTH_SCAN";if(Manifest.permission.BLUETOOTH_CONNECT.equals(p))return "BLUETOOTH_CONNECT";if(Manifest.permission.ACCESS_FINE_LOCATION.equals(p))return "ACCESS_FINE_LOCATION";return "ACCESS_COARSE_LOCATION";}
     private String permissionScope(String p){if(Manifest.permission.BLUETOOTH_SCAN.equals(p))return "Nearby devices · scan";if(Manifest.permission.BLUETOOTH_CONNECT.equals(p))return "Nearby devices · connect";return "Location · Android 6–11";}
-    private String permissionState(String p){if(has(p))return "granted";if(deniedPermanently(p))return "blocked — allow it in Android settings";return "not granted";}
+    private String permissionState(String p){if(has(p))return "granted";if(deniedPermanently(p))return "blocked in settings";return "not granted";}
     /** One row per permission with a coloured state, so a blocked grant is visible at a glance. */
     private void permissionCard(){
         LinearLayout c=cardShell();
         c.addView(Ui.label(this,"PERMISSION STATUS",Ui.TEXT,12,.09f,true));
         for(String p:requiredPermissions()){
-            LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL); row.setGravity(Gravity.CENTER_VERTICAL); row.setPadding(0,dp(9),0,0);
-            LinearLayout names=new LinearLayout(this); names.setOrientation(LinearLayout.VERTICAL);
-            TextView name=Ui.label(this,permissionName(p),Ui.TEXT,11.5f,.03f,false); name.setTypeface(Ui.MONO); names.addView(name);
-            names.addView(Ui.label(this,permissionScope(p),MUTED,10.5f,0f,false));
-            row.addView(names,new LinearLayout.LayoutParams(0,-2,1));
+            // Name, scope and state stack: at a large font the state chip would otherwise squeeze
+            // the permission name until it broke mid-word.
+            LinearLayout entry=new LinearLayout(this); entry.setOrientation(LinearLayout.VERTICAL); entry.setPadding(0,dp(10),0,dp(2));
+            TextView name=Ui.label(this,permissionName(p),Ui.TEXT,11.5f,.03f,false); name.setTypeface(Ui.MONO); entry.addView(name);
+            entry.addView(Ui.label(this,permissionScope(p),MUTED,10.5f,0f,false));
             int tone=has(p)?Ui.OK:deniedPermanently(p)?Ui.MAGENTA:Ui.MUTED;
-            TextView chip=Ui.label(this,permissionState(p).toUpperCase(Locale.US),tone,8.5f,.08f,true);
+            TextView chip=Ui.label(this,permissionState(p).toUpperCase(Locale.US),tone,10f,.08f,true);
             chip.setSingleLine(true); chip.setPadding(dp(8),dp(4),dp(8),dp(4)); chip.setBackground(Ui.chip(tone,dp(10)));
-            LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-2,-2); clp.setMargins(dp(8),0,0,0); row.addView(chip,clp);
-            c.addView(row);
+            LinearLayout.LayoutParams clp=new LinearLayout.LayoutParams(-2,-2); clp.setMargins(0,dp(7),0,0); entry.addView(chip,clp);
+            c.addView(entry);
         }
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,dp(5),0,dp(5)); body.addView(c,lp);
     }
@@ -428,13 +428,13 @@ public class MainActivity extends Activity {
         LinearLayout head=new LinearLayout(this); head.setOrientation(LinearLayout.HORIZONTAL); head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(Ui.label(this,d.name,Ui.TEXT,13,.02f,true),new LinearLayout.LayoutParams(0,-2,1));
         int tone=d.rssi==0?Ui.MUTED:d.rssi>=-60?Ui.OK:d.rssi>=-80?Ui.ACCENT:Ui.MAGENTA;
-        TextView signal=Ui.label(this,d.rssi==0?"NO SIGNAL":signalLabel(d.rssi)+" · "+d.rssi+" dBm",tone,9,.08f,true);
+        TextView signal=Ui.label(this,d.rssi==0?"NO SIGNAL":signalLabel(d.rssi)+" · "+d.rssi+" dBm",tone,10.5f,.08f,true);
         signal.setSingleLine(true); signal.setPadding(dp(9),dp(4),dp(9),dp(4)); signal.setBackground(Ui.chip(tone,dp(10))); head.addView(signal);
         c.addView(head);
         TextView address=Ui.label(this,d.address,MUTED,12.5f,0f,false); address.setTypeface(Ui.MONO); address.setPadding(0,dp(8),0,0); c.addView(address);
         LinearLayout meta=new LinearLayout(this); meta.setOrientation(LinearLayout.HORIZONTAL); meta.setGravity(Gravity.CENTER_VERTICAL); meta.setPadding(0,dp(10),0,0);
         int bondTone=BondState.isBonded(d.bond)?Ui.OK:Ui.MUTED;
-        TextView bond=Ui.label(this,BondState.label(d.bond),bondTone,9,.08f,true); bond.setSingleLine(true); bond.setPadding(dp(8),dp(4),dp(8),dp(4)); bond.setBackground(Ui.chip(bondTone,dp(10))); meta.addView(bond);
+        TextView bond=Ui.label(this,BondState.label(d.bond),bondTone,10.5f,.08f,true); bond.setSingleLine(true); bond.setPadding(dp(8),dp(4),dp(8),dp(4)); bond.setBackground(Ui.chip(bondTone,dp(10))); meta.addView(bond);
         TextView seen=Ui.label(this,(classic?d.source+" · ":"")+"seen "+new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(d.seen)),Ui.MUTED,10.5f,0f,false);
         LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(0,-2,1); slp.setMargins(dp(10),0,0,0); meta.addView(seen,slp);
         c.addView(meta);

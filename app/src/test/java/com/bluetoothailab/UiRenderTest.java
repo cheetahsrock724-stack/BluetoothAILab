@@ -18,6 +18,8 @@ import java.io.FileOutputStream;
 import java.lang.reflect.Method;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 /**
@@ -136,16 +138,69 @@ public class UiRenderTest {
     @Config(qualifiers = "w360dp-h740dp-xxhdpi", fontScale = 1.3f)
     public void renderAt360dpAndLargeFontScale() throws Exception {
         final int w = 1080, h = 2220;
+        // Ask for the blocked state, so the longest permission chip label is the one measured.
+        org.robolectric.RuntimeEnvironment.getApplication()
+                .getSharedPreferences("bluetoothailab", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("permissions_asked", true).commit();
         ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
         MainActivity activity = controller.get();
         render(activity, "13-small-dashboard", w, h);
         renderPage(activity, "Settings", "16-small-settings", w, h);
+        assertCardChipsAreReadable(activity, "body", 2);
+        // Taller than a phone, so the stacked permission rows and their chips are visible.
+        render(activity, "19-small-settings-tall", w, 3300);
         selectFakeDevice(activity);
         renderPage(activity, "Device Inspector", "14-small-inspector-selected", w, h);
+        assertCardChipsAreReadable(activity, "body", 3);
         addFakeBleDevice(activity, "A4:CF:12:34:56:78", "BtAILab Buds", -54, "0000180f-0000-1000-8000-00805f9b34fb, 0000110b-0000-1000-8000-00805f9b34fb");
         addFakeBleDevice(activity, "7C:2A:31:0B:9E:41", "(name not advertised)", -88, "0000fe9f-0000-1000-8000-00805f9b34fb");
         renderPage(activity, "BLE Scanner", "15-small-scanner-rows", w, h);
+        assertCardChipsAreReadable(activity, "bleListHost", 4);
         assertChipsAreReadableAndTappable(activity);
+    }
+
+    /**
+     * Every chip label inside a card must be at least 10sp and drawn on one line inside its own
+     * width, so a small screen with large text cannot shrink or clip the signal, bond or permission
+     * state. Buttons and text fields are skipped; only backgrounded labels count as chips.
+     */
+    private void assertCardChipsAreReadable(MainActivity activity, String hostField, int expected)
+            throws Exception {
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField(hostField);
+        field.setAccessible(true);
+        java.util.List<android.widget.TextView> chips = new java.util.ArrayList<>();
+        collectChips((View) field.get(activity), chips);
+        assertFalse("no chip labels inside " + hostField, chips.isEmpty());
+        StringBuilder labels = new StringBuilder();
+        for (android.widget.TextView chip : chips) labels.append('"').append(chip.getText()).append("\" ");
+        assertEquals("chips inside " + hostField + ": " + labels, expected, chips.size());
+        float minPx = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 10f,
+                activity.getResources().getDisplayMetrics());
+        for (android.widget.TextView chip : chips) {
+            String text = chip.getText().toString();
+            assertTrue(text + " is " + chip.getTextSize() + "px, below 10sp",
+                    chip.getTextSize() + 0.5f >= minPx);
+            android.text.Layout layout = chip.getLayout();
+            assertNotNull(text + " was not laid out", layout);
+            float available = chip.getWidth() - chip.getPaddingLeft() - chip.getPaddingRight();
+            assertEquals(text + " wraps inside its chip", 1, layout.getLineCount());
+            assertTrue(text + " needs " + layout.getLineWidth(0) + "px of " + available,
+                    layout.getLineWidth(0) <= available + 1f);
+        }
+    }
+
+    private void collectChips(View view, java.util.List<android.widget.TextView> out) {
+        if (view instanceof android.widget.TextView && !(view instanceof android.widget.Button)
+                && !(view instanceof android.widget.EditText) && view.getBackground() != null
+                && ((android.widget.TextView) view).getText().length() > 0) {
+            out.add((android.widget.TextView) view);
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                collectChips(group.getChildAt(i), out);
+            }
+        }
     }
 
     /**
