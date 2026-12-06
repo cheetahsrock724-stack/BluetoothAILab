@@ -171,6 +171,24 @@ public class GattOperationQueueTest {
         assertNull(queue.currentLabel());
     }
 
+    @Test
+    public void abortDropsQueuedWorkBeforeFailingSoNothingStartsOnAClosingConnection() {
+        queue.enqueue(task("read", UUID.randomUUID(), "read-a"));
+        queue.enqueue(task("read", UUID.randomUUID(), "read-b"));
+        queue.enqueue(task("write", UUID.randomUUID(), "write-c"));
+
+        assertTrue(queue.abort("connection closed"));
+
+        assertEquals(Arrays.asList("read-a"), started);
+        assertEquals(0, queue.pendingCount());
+        assertFalse(queue.isBusy());
+        assertEquals(0, scheduler.size());
+        assertEquals(1, listener.failures.size());
+        assertTrue(listener.failures.get(0).startsWith("read-a: connection closed"));
+        assertFalse(queue.complete(true, "late callback"));
+        assertEquals(Arrays.asList("read-a"), started);
+    }
+
     private static final class FakeScheduler implements GattOperationQueue.Scheduler {
         final List<Runnable> tasks = new ArrayList<>();
         final List<Long> delays = new ArrayList<>();

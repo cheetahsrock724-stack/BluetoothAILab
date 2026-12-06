@@ -133,6 +133,15 @@ public final class GattOperationQueue {
         return complete(ok, detail);
     }
 
+    /**
+     * Drops queued work, then fails the running task. Because the queue is emptied first, nothing new
+     * starts afterwards - used when the connection is closing and a queued operation must not run.
+     */
+    public boolean abort(String reason) {
+        pending.clear();
+        return complete(false, reason);
+    }
+
     /** Drops the running task and everything queued. */
     public void clear() {
         pending.clear();

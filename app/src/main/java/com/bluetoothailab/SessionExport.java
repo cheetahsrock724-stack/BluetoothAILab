@@ -1,0 +1,93 @@
+package com.bluetoothailab;
+
+import java.text.SimpleDateFormat;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+
+/**
+ * Builds the flattened session CSV: a single header, one row per observed device and one row per
+ * activity-log entry, all with the same nine columns so one parser reads the whole file.
+ *
+ * <p>Plain Java (no Android types) so the format and its quoting can be unit tested on the JVM.
+ */
+public final class SessionExport {
+
+    public static final String CSV_HEADER =
+            "record_type,source,name,address,rssi_dbm,advertised_services,last_seen,time,message";
+
+    /** The device columns of a CSV row. The timestamp is pre-formatted, so output is timezone independent. */
+    public static final class Device {
+        public final String source;
+        public final String name;
+        public final String address;
+        public final String services;
+        public final String lastSeenIso;
+        public final int rssi;
+
+        public Device(String source, String name, String address, int rssi, String services, String lastSeenIso) {
+            this.source = source;
+            this.name = name;
+            this.address = address;
+            this.rssi = rssi;
+            this.services = services;
+            this.lastSeenIso = lastSeenIso;
+        }
+    }
+
+    private SessionExport() {
+    }
+
+    /** Devices first, then log entries, every row carrying all nine columns. */
+    public static String csv(List<Device> devices, List<String> logEntries) {
+        StringBuilder out = new StringBuilder(CSV_HEADER).append('\n');
+        for (Device d : devices) {
+            out.append("device").append(',')
+                    .append(csvCell(d.source)).append(',')
+                    .append(csvCell(d.name)).append(',')
+                    .append(csvCell(d.address)).append(',')
+                    .append(d.rssi == 0 ? "" : String.valueOf(d.rssi)).append(',')
+                    .append(csvCell(d.services)).append(',')
+                    .append(csvCell(d.lastSeenIso)).append(",,\n");
+        }
+        for (String entry : logEntries) {
+            String[] parts = splitLog(entry);
+            out.append("log");
+            for (int i = 0; i < 7; i++) {
+                out.append(','); // six empty device columns, then the separator before the time
+            }
+            out.append(csvCell(parts[0])).append(',').append(csvCell(parts[1])).append('\n');
+        }
+        return out.toString();
+    }
+
+    /** Quotes a field containing a comma, quote or line break; inner quotes are doubled. */
+    public static String csvCell(String value) {
+        if (value == null) {
+            return "";
+        }
+        if (value.indexOf(',') >= 0 || value.indexOf('"') >= 0 || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0) {
+            StringBuilder quoted = new StringBuilder().append('"');
+            for (int i = 0; i < value.length(); i++) {
+                char c = value.charAt(i);
+                quoted.append(c);
+                if (c == '"') {
+                    quoted.append('"');
+                }
+            }
+            return quoted.append('"').toString();
+        }
+        return value;
+    }
+
+    /** Splits a "HH:mm:ss  message" log entry; an entry without the separator is all message. */
+    public static String[] splitLog(String entry) {
+        int split = entry.indexOf("  ");
+        return split < 0 ? new String[]{"", entry} : new String[]{entry.substring(0, split), entry.substring(split + 2)};
+    }
+
+    /** ISO-8601 local timestamp used for a device's "last seen" value. */
+    public static String iso(long time) {
+        return new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new Date(time));
+    }
+}
