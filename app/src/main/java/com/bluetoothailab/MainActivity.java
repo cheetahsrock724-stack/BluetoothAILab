@@ -45,7 +45,6 @@ import org.json.JSONObject;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
 import java.util.Date;
 import java.util.LinkedHashMap;
@@ -80,17 +79,22 @@ public class MainActivity extends Activity {
     private String connectionStatus = "Not connected";
     private boolean initialized = false;
     private String pendingExport;
-    private final ArrayDeque<GattOp> gattOps = new ArrayDeque<>();
-    private GattOp gattCurrent;
-    private boolean gattBusy = false;
-    private int gattToken = 0, currentMtu = 23;
+    private int currentMtu = 23;
+    private final GattOperationQueue gattQueue = new GattOperationQueue(GATT_TIMEOUT_MS,
+            new GattOperationQueue.Scheduler() {
+                @Override public void schedule(Runnable task, long delayMs) { handler.postDelayed(task, delayMs); }
+                @Override public void cancel(Runnable task) { handler.removeCallbacks(task); }
+            },
+            new GattOperationQueue.Listener() {
+                @Override public void onLog(String message) { log("GATT " + message); }
+                @Override public void onFailed(String label, String detail) { toast(label + " failed: " + detail); }
+            });
 
     private static class DeviceRow {
         BluetoothDevice device; String name, address, source, services=""; int rssi; long seen;
         DeviceRow(BluetoothDevice d, String n, int r, String src, String uuids) { device=d; name=n; address=d.getAddress(); rssi=r; source=src; services=uuids; seen=System.currentTimeMillis(); }
     }
 
-    private static class GattOp { final String kind, label; final UUID uuid; final Runnable start; GattOp(String k,UUID u,String l,Runnable r){kind=k;uuid=u;label=l;start=r;} }
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -193,7 +197,7 @@ public class MainActivity extends Activity {
     }
     private void connectSelected(){if(selected==null)return;if(!ready())return;try{if(adapter.isDiscovering())adapter.cancelDiscovery();connectionStatus="Connecting…";showPage("Device Inspector");gatt=selected.device.connectGatt(this,false,gattCallback, BluetoothDevice.TRANSPORT_LE);log("User initiated GATT connection to "+selected.address);}catch(SecurityException e){requestBtPermissions();}catch(Exception e){connectionStatus="Connection failed";toast("Connect failed: "+e.getMessage());}}
     private final BluetoothGattCallback gattCallback=new BluetoothGattCallback(){
-        @Override public void onConnectionStateChange(BluetoothGatt g,int statusCode,int newState){runOnUiThread(()->{if(statusCode!=BluetoothGatt.GATT_SUCCESS){connectionStatus="GATT error "+statusCode;log(connectionStatus);gattOps.clear();failPendingGatt("connection error "+statusCode);try{g.disconnect();g.close();}catch(SecurityException ignored){}if(gatt==g)gatt=null;resetGattQueue();}else if(newState==BluetoothProfile.STATE_CONNECTED){connectionStatus="Connected · negotiating MTU";log("GATT connected; requesting MTU.");queueGatt("mtu",null,"request mtu "+MAX_MTU,()->{try{if(!g.requestMtu(MAX_MTU))completeGatt(false,"MTU request rejected");}catch(SecurityException e){completeGatt(false,"permission revoked");requestBtPermissions();}});queueGatt("discover",null,"discover services",()->{try{if(!g.discoverServices())completeGatt(false,"service discovery rejected");}catch(SecurityException e){completeGatt(false,"permission revoked");requestBtPermissions();}});}else if(newState==BluetoothProfile.STATE_DISCONNECTED){connectionStatus="Disconnected";log("GATT disconnected.");gattOps.clear();failPendingGatt("connection closed");try{g.close();}catch(SecurityException ignored){}if(gatt==g)gatt=null;resetGattQueue();}showPage("Device Inspector");});}
+        @Override public void onConnectionStateChange(BluetoothGatt g,int statusCode,int newState){runOnUiThread(()->{if(statusCode!=BluetoothGatt.GATT_SUCCESS){connectionStatus="GATT error "+statusCode;log(connectionStatus);failPendingGatt("connection error "+statusCode);try{g.disconnect();g.close();}catch(SecurityException ignored){}if(gatt==g)gatt=null;resetGattQueue();}else if(newState==BluetoothProfile.STATE_CONNECTED){connectionStatus="Connected · negotiating MTU";log("GATT connected; requesting MTU.");queueGatt("mtu",null,"request mtu "+MAX_MTU,()->{try{if(!g.requestMtu(MAX_MTU))completeGatt(false,"MTU request rejected");}catch(SecurityException e){completeGatt(false,"permission revoked");requestBtPermissions();}});queueGatt("discover",null,"discover services",()->{try{if(!g.discoverServices())completeGatt(false,"service discovery rejected");}catch(SecurityException e){completeGatt(false,"permission revoked");requestBtPermissions();}});}else if(newState==BluetoothProfile.STATE_DISCONNECTED){connectionStatus="Disconnected";log("GATT disconnected.");failPendingGatt("connection closed");try{g.close();}catch(SecurityException ignored){}if(gatt==g)gatt=null;resetGattQueue();}showPage("Device Inspector");});}
         @Override public void onServicesDiscovered(BluetoothGatt g,int statusCode){runOnUiThread(()->{boolean ok=statusCode==BluetoothGatt.GATT_SUCCESS;connectionStatus=ok?"Connected · GATT services discovered":"Service discovery failed · "+statusCode;log(connectionStatus);if(gattMatches("discover",null))completeGatt(ok,ok?"services discovered":("discovery failed ("+statusCode+")"));showPage("Device Inspector");});}
         @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,int statusCode){byte[] v=c.getValue();runOnUiThread(()->{toast(statusCode==0?"Read: "+hex(v):"Read failed · "+statusCode);log("Characteristic read "+c.getUuid()+": "+hex(v));if(gattMatches("read",c.getUuid()))completeGatt(statusCode==0,statusCode==0?"value received":("read failed ("+statusCode+")"));else log("Ignored unmatched read result for "+c.getUuid()+".");showPage("Device Inspector");});}
         @Override public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int statusCode){runOnUiThread(()->{toast(statusCode==0?"Write complete":"Write failed · "+statusCode);log("Characteristic write result "+c.getUuid()+" · "+statusCode);if(gattMatches("write",c.getUuid()))completeGatt(statusCode==0,statusCode==0?"value written":("write failed ("+statusCode+")"));else log("Ignored unmatched write result for "+c.getUuid()+".");showPage(page);});}
@@ -202,17 +206,15 @@ public class MainActivity extends Activity {
         @Override public void onMtuChanged(BluetoothGatt g,int mtu,int status){runOnUiThread(()->{if(status==BluetoothGatt.GATT_SUCCESS){currentMtu=mtu;connectionStatus="Connected · MTU "+mtu+" bytes";log("MTU negotiated: "+mtu+" bytes ("+(mtu-3)+" usable).");if(gattMatches("mtu",null))completeGatt(true,"MTU "+mtu);}else{log("MTU request failed with status "+status+".");if(gattMatches("mtu",null))completeGatt(false,"MTU request failed ("+status+")");}showPage(page);});}
         @Override public void onDescriptorWrite(BluetoothGatt g,BluetoothGattDescriptor d,int statusCode){runOnUiThread(()->{toast("Descriptor write result: "+statusCode);UUID owner=d.getCharacteristic()==null?null:d.getCharacteristic().getUuid();if(gattMatches("subscribe",owner))completeGatt(statusCode==0,statusCode==0?"descriptor written":("descriptor write failed ("+statusCode+")"));else log("Ignored unmatched descriptor result for "+d.getUuid()+".");showPage(page);});}
     };
-    private void disconnectGatt(){gattOps.clear();failPendingGatt("disconnected by user");try{if(gatt!=null){gatt.disconnect();gatt.close();gatt=null;}}catch(SecurityException ignored){}resetGattQueue();connectionStatus="Disconnected";log("User disconnected GATT.");showPage("Device Inspector");}
+    private void disconnectGatt(){failPendingGatt("disconnected by user");try{if(gatt!=null){gatt.disconnect();gatt.close();gatt=null;}}catch(SecurityException ignored){}resetGattQueue();connectionStatus="Disconnected";log("User disconnected GATT.");showPage("Device Inspector");}
     private String properties(BluetoothGattCharacteristic c){int p=c.getProperties();List<String>x=new ArrayList<>();if((p&BluetoothGattCharacteristic.PROPERTY_READ)!=0)x.add("READ");if((p&BluetoothGattCharacteristic.PROPERTY_WRITE)!=0)x.add("WRITE");if((p&BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)x.add("WRITE_NO_RESPONSE");if((p&BluetoothGattCharacteristic.PROPERTY_NOTIFY)!=0)x.add("NOTIFY");if((p&BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0)x.add("INDICATE");return x.isEmpty()?"No common properties":join(x," · ");}
     private void characteristicCard(BluetoothGattService s,BluetoothGattCharacteristic c){card("CHARACTERISTIC",c.getUuid()+"\n"+properties(c)+"\nDescriptors: "+c.getDescriptors().size(),null);int p=c.getProperties();if((p&BluetoothGattCharacteristic.PROPERTY_READ)!=0)addButton("READ "+shortUuid(c.getUuid()),()->readChar(s,c));if((p&(BluetoothGattCharacteristic.PROPERTY_WRITE|BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE))!=0)addButton("WRITE VALUE… "+shortUuid(c.getUuid()),()->promptWrite(s,c));if((p&(BluetoothGattCharacteristic.PROPERTY_NOTIFY|BluetoothGattCharacteristic.PROPERTY_INDICATE))!=0)addButton("ENABLE NOTIFICATIONS "+shortUuid(c.getUuid()),()->enableNotify(s,c));for(BluetoothGattDescriptor d:c.getDescriptors())note("Descriptor: "+d.getUuid());}
     private String shortUuid(UUID u){return u.toString().substring(0,8);}
-    private void queueGatt(String kind,UUID uuid,String label,Runnable start){if(gatt==null){toast("Connect to a BLE device first.");log("GATT "+label+" skipped: no connection.");return;}if(gattBusy&&gattCurrent!=null)log("GATT "+label+" queued behind "+gattCurrent.label+".");gattOps.add(new GattOp(kind,uuid,label,start));pumpGatt();}
-    private void pumpGatt(){if(gattBusy||gattOps.isEmpty())return;if(gatt==null){gattOps.clear();gattCurrent=null;return;}gattCurrent=gattOps.poll();gattBusy=true;final int token=++gattToken;handler.postDelayed(()->gattTimeout(token),GATT_TIMEOUT_MS);log("GATT "+gattCurrent.label+" started.");try{gattCurrent.start.run();}catch(SecurityException e){completeGatt(false,"permission revoked");requestBtPermissions();}catch(Exception e){completeGatt(false,"start failed: "+e.getMessage());}}
-    private void gattTimeout(int token){if(!gattBusy||token!=gattToken||gattCurrent==null)return;completeGatt(false,"timed out after "+(GATT_TIMEOUT_MS/1000)+"s");}
-    private void completeGatt(boolean ok,String detail){if(!gattBusy)return;gattBusy=false;gattToken++;String label=gattCurrent==null?"operation":gattCurrent.label;gattCurrent=null;log("GATT "+label+(ok?" complete: ":" failed: ")+detail);if(!ok)toast(label+" failed: "+detail);pumpGatt();}
-    private void failPendingGatt(String reason){if(gattBusy)completeGatt(false,reason);}
-    private boolean gattMatches(String kind,UUID uuid){return gattBusy&&gattCurrent!=null&&gattCurrent.kind.equals(kind)&&(uuid==null||uuid.equals(gattCurrent.uuid));}
-    private void resetGattQueue(){gattOps.clear();gattCurrent=null;gattBusy=false;gattToken++;currentMtu=23;}
+    private void queueGatt(String kind,UUID uuid,String label,Runnable start){if(gatt==null){toast("Connect to a BLE device first.");log("GATT "+label+" skipped: no connection.");return;}gattQueue.enqueue(new GattOperationQueue.Task(kind,uuid,label,start));}
+    private void completeGatt(boolean ok,String detail){gattQueue.complete(ok,detail);}
+    private void failPendingGatt(String reason){gattQueue.complete(false,reason);}
+    private boolean gattMatches(String kind,UUID uuid){return gattQueue.inFlight(kind,uuid);}
+    private void resetGattQueue(){gattQueue.clear();currentMtu=23;}
     private void readChar(BluetoothGattService s,BluetoothGattCharacteristic c){activeService=s;activeCharacteristic=c;queueGatt("read",c.getUuid(),"read "+shortUuid(c.getUuid()),()->{try{if(gatt==null){completeGatt(false,"no connection");return;}if(!gatt.readCharacteristic(c))completeGatt(false,"read request rejected");}catch(SecurityException e){completeGatt(false,"permission revoked");requestBtPermissions();}});}
     private void promptWrite(BluetoothGattService s,BluetoothGattCharacteristic c){EditText input=new EditText(this);input.setHint("Hex bytes, e.g. 01 00   (or UTF-8:hello)");new AlertDialog.Builder(this).setTitle("Configure characteristic value").setMessage(c.getUuid()+"\nProperties: "+properties(c)).setView(input).setNegativeButton("Cancel",null).setPositiveButton("Review write",(d,w)->{byte[] val=parseValue(input.getText().toString());if(val==null){toast("Enter valid hex bytes or UTF-8:text");return;}new AlertDialog.Builder(this).setTitle("Confirm hardware write").setMessage("Send "+hex(val)+" to "+c.getUuid()+"? Only proceed for hardware you own or are authorized to test.").setNegativeButton("Cancel",null).setPositiveButton("Send",(x,y)->writeValue(s,c,val)).show();}).show();}
     private byte[] parseValue(String raw){String s=raw.trim();if(s.startsWith("UTF-8:"))return s.substring(6).getBytes(java.nio.charset.StandardCharsets.UTF_8);s=s.replace("0x","").replace(","," ").trim();if(s.isEmpty())return null;String[] a=s.split("\\s+");byte[] b=new byte[a.length];try{for(int i=0;i<a.length;i++){if(a[i].length()>2)return null;b[i]=(byte)Integer.parseInt(a[i],16);}return b;}catch(Exception e){return null;}}
@@ -250,5 +252,5 @@ public class MainActivity extends Activity {
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){super.onActivityResult(requestCode,resultCode,data);if(requestCode==REQ_EXPORT_CSV||requestCode==REQ_EXPORT_JSON){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)writeExport(data.getData());else{pendingExport=null;toast("Export cancelled.");}}else if(requestCode==REQ_ENABLE){if(resultCode==RESULT_OK)toast("Bluetooth enabled.");else toast("Bluetooth remains disabled.");showPage(page);}}
     @Override protected void onResume(){super.onResume();if(initialized&&"Settings".equals(page))showPage(page);}
     @Override protected void onStop(){super.onStop();if(scanning)stopBle();try{if(adapter!=null&&adapter.isDiscovering())adapter.cancelDiscovery();}catch(SecurityException ignored){}}
-    @Override protected void onDestroy(){if(scanning)stopBle();gattOps.clear();gattBusy=false;if(gatt!=null){try{gatt.disconnect();gatt.close();}catch(SecurityException ignored){}gatt=null;}if(classicReceiverRegistered){try{unregisterReceiver(classicReceiver);}catch(Exception ignored){}classicReceiverRegistered=false;}super.onDestroy();}
+    @Override protected void onDestroy(){if(scanning)stopBle();gattQueue.clear();if(gatt!=null){try{gatt.disconnect();gatt.close();}catch(SecurityException ignored){}gatt=null;}if(classicReceiverRegistered){try{unregisterReceiver(classicReceiver);}catch(Exception ignored){}classicReceiverRegistered=false;}super.onDestroy();}
 }
