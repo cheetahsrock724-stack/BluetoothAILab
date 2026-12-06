@@ -111,6 +111,96 @@ public class SessionStoreTest {
         }
     }
 
+    private static String at(int second) {
+        return String.format("2026-12-06T04:%02d:%02d.000Z", second / 60, second % 60);
+    }
+
+    private File stored(String id, String extension) {
+        return new File(new File(folder.getRoot(), "sessions"), id + extension);
+    }
+
+    @Test
+    public void deleteRemovesEveryFileOfOneSessionAndKeepsTheRest() throws IOException {
+        SessionStore store = store();
+        String keep = store.save(at(1), 1, 1, "{}", "");
+        String gone = store.save(at(2), 1, 1, "{}", "");
+
+        assertTrue(store.delete(gone));
+
+        assertEquals(1, store.list().size());
+        assertEquals(keep, store.list().get(0).id);
+        assertEquals("{}", store.json(keep));
+        for (String extension : new String[] {".json", ".csv", ".meta"}) {
+            assertFalse(gone + extension + " should be gone", stored(gone, extension).exists());
+        }
+        try {
+            store.json(gone);
+            fail("expected a deleted session to be unreadable");
+        } catch (IOException expected) {
+            // gone, as asked
+        }
+    }
+
+    @Test
+    public void deletingSomethingTheStoreDoesNotOwnTouchesNothing() throws IOException {
+        SessionStore store = store();
+        store.save(at(1), 1, 1, "{}", "");
+        write("outside.meta", "mine\n");
+
+        assertFalse("an unknown id", store.delete("session-20260101000000"));
+        assertFalse("a traversal attempt", store.delete("../outside"));
+        assertFalse("an unrelated name", store.delete("notes"));
+
+        assertTrue(new File(folder.getRoot(), "outside.meta").isFile());
+        assertEquals(1, store.list().size());
+    }
+
+    @Test
+    public void onlyTheNewestSessionsAreKept() throws IOException {
+        SessionStore store = store();
+        String first = store.save(at(0), 1, 1, "{}", "");
+        for (int i = 1; i < SessionStore.MAX_SESSIONS + 3; i++) {
+            store.save(at(i), 1, 1, "{}", "");
+        }
+
+        List<SessionStore.SavedSession> sessions = store.list();
+
+        assertEquals(SessionStore.MAX_SESSIONS, sessions.size());
+        assertEquals("session-20261206040022", sessions.get(0).id);
+        assertFalse("the oldest save is pruned", stored(first, ".json").exists());
+        assertFalse(stored(first, ".meta").exists());
+        assertEquals(SessionStore.MAX_SESSIONS * 3, new File(folder.getRoot(), "sessions").list().length);
+    }
+
+    @Test
+    public void anInterruptedSaveIsNeverListedAndIsSweptUp() throws IOException {
+        SessionStore store = store();
+        write("sessions/session-20261206044712.json", "{}");
+        write("sessions/session-20261206044712.csv", "x");
+
+        assertTrue("no commit marker, so not a session yet", store.list().isEmpty());
+        assertEquals(2, store.pruneIncomplete());
+
+        assertFalse(stored("session-20261206044712", ".json").exists());
+        assertFalse(stored("session-20261206044712", ".csv").exists());
+        assertEquals(0, store.pruneIncomplete());
+    }
+
+    @Test
+    public void pruningLeavesCompleteSessionsAndUnrelatedFilesAlone() throws IOException {
+        SessionStore store = store();
+        String id = store.save(at(1), 1, 1, "{}", "");
+        write("sessions/notes.meta", "x\ny\nz\n");
+        write("sessions/notes.json", "keep me");
+
+        assertEquals(0, store.pruneIncomplete());
+
+        assertTrue(stored("notes", ".json").isFile());
+        assertEquals(1, store.list().size());
+        assertEquals(id, store.list().get(0).id);
+        assertEquals(0, store().pruneIncomplete());
+    }
+
     @Test
     public void aMalformedExportedTimeIsRejectedInsteadOfStoringAnUnlistableSession() throws IOException {
         SessionStore store = store();

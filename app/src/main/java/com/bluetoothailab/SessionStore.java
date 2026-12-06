@@ -21,6 +21,9 @@ import java.util.List;
  */
 public final class SessionStore {
 
+    /** Upper bound on retained sessions, so a long-lived install cannot fill its private storage. */
+    public static final int MAX_SESSIONS = 20;
+
     private static final String META = ".meta";
     private static final String JSON = ".json";
     private static final String CSV = ".csv";
@@ -62,8 +65,64 @@ public final class SessionStore {
         String id = uniqueId(base);
         write(new File(dir, id + JSON), json);
         write(new File(dir, id + CSV), csv);
+        // Written last: its presence is what makes the session visible, so an interrupted save is
+        // never listed as a half-session and can be swept up later.
         write(new File(dir, id + META), exportedAt + "\n" + deviceCount + "\n" + logCount + "\n");
+        pruneOldest();
         return id;
+    }
+
+    /** Removes every file of a saved session; false when the id names nothing this store owns. */
+    public boolean delete(String id) {
+        if (!validId(id)) {
+            return false;
+        }
+        boolean existed = false;
+        for (String extension : new String[] {JSON, CSV, META}) {
+            File file = new File(dir, id + extension);
+            if (file.isFile()) {
+                existed = true;
+                if (!file.delete()) {
+                    file.deleteOnExit();
+                }
+            }
+        }
+        return existed;
+    }
+
+    /**
+     * Removes export files whose commit marker never arrived, left behind by a save interrupted by
+     * the process dying. Only files named like a session are touched; anything else is left alone.
+     */
+    public int pruneIncomplete() {
+        File[] files = dir.listFiles();
+        if (files == null) {
+            return 0;
+        }
+        int removed = 0;
+        for (File file : files) {
+            String name = file.getName();
+            String extension = name.endsWith(JSON) ? JSON : name.endsWith(CSV) ? CSV : null;
+            if (extension == null) {
+                continue;
+            }
+            String id = name.substring(0, name.length() - extension.length());
+            if (!validId(id) || new File(dir, id + META).isFile()) {
+                continue;
+            }
+            if (file.delete()) {
+                removed++;
+            }
+        }
+        return removed;
+    }
+
+    /** Keeps the newest {@link #MAX_SESSIONS}; ids sort chronologically, so the tail is the oldest. */
+    private void pruneOldest() {
+        List<SavedSession> sessions = list();
+        for (int i = MAX_SESSIONS; i < sessions.size(); i++) {
+            delete(sessions.get(i).id);
+        }
     }
 
     /** Saved sessions, newest first. Unreadable or incomplete entries are skipped. */

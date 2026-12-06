@@ -106,7 +106,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         askedPermissions=getPreferences().getBoolean(KEY_PERMISSIONS_ASKED,false);
         BluetoothManager manager=(BluetoothManager)getSystemService(BLUETOOTH_SERVICE); adapter=manager==null?null:manager.getAdapter();
-        sessionStore=new SessionStore(new File(getFilesDir(),"sessions")); buildShell(); createSession();
+        sessionStore=new SessionStore(new File(getFilesDir(),"sessions")); sessionStore.pruneIncomplete(); buildShell(); createSession();
         boolean restored=restore(state); if(!restored)showPage("Dashboard"); initialized=true;
         log(restored?"Session restored after Android recreated the screen.":"App opened; Bluetooth actions are foreground-only.");
     }
@@ -316,12 +316,14 @@ public class MainActivity extends Activity {
         heading("SAVED SESSIONS");
         List<SessionStore.SavedSession> saved=sessionStore.list();
         if(saved.isEmpty())note("No saved sessions yet. SAVE SESSION stores this one.");
-        for(SessionStore.SavedSession s:saved)card(s.id,s.summary()+"\nTap to re-export",()->reExportSaved(s.id));
+        else note("Saved sessions: "+saved.size()+" of "+SessionStore.MAX_SESSIONS+" kept; the oldest is removed once a new save takes the last slot.");
+        for(SessionStore.SavedSession s:saved){card(s.id,s.summary()+"\nTap to re-export",()->reExportSaved(s.id));addButton("DELETE "+s.id,()->confirmDeleteSaved(s.id));}
         heading("SESSION LOG");
         List<String> entries=activityLog.entries();for(int i=entries.size()-1;i>=0;i--)note(entries.get(i));
     }
     private void saveSession(){try{String exportedAt=SessionExport.iso(System.currentTimeMillis());String id=sessionStore.save(exportedAt,allDevices().size(),activityLog.size(),sessionJson(exportedAt),sessionCsv());log("Session saved to app storage as "+id+".");toast("Session saved.");showPage("Activity Log");}catch(Exception e){toast("Save failed: "+e.getMessage());log("Session save failed: "+e.getMessage());}}
     private void reExportSaved(String id){new AlertDialog.Builder(this).setTitle("Re-export saved session").setMessage(id).setItems(new String[]{"Save CSV file…","Save JSON file…","Share CSV as text","Share JSON as text"},(d,which)->exportSaved(id,which)).setNegativeButton("Cancel",null).show();}
+    private void confirmDeleteSaved(String id){new AlertDialog.Builder(this).setTitle("Delete saved session").setMessage(id+" will be removed from this app's private storage. This cannot be undone.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{if(sessionStore.delete(id)){log("Saved session removed: "+id+".");toast("Saved session deleted.");}else toast("That session was already gone.");showPage("Activity Log");}).show();}
     private void exportSaved(String id,int which){try{if(which==0)createDocument(sessionStore.csv(id),"text/csv","csv",REQ_EXPORT_CSV);else if(which==1)createDocument(sessionStore.json(id),"application/json","json",REQ_EXPORT_JSON);else if(which==2)shareText(sessionStore.csv(id),"Bluetooth AI Lab session (CSV)");else shareText(sessionStore.json(id),"Bluetooth AI Lab session (JSON)");}catch(Exception e){toast("Saved session could not be read.");log("Saved session read failed: "+e.getMessage());}}
     private void exportSession(){new AlertDialog.Builder(this).setTitle("Export current session").setItems(new String[]{"Save CSV file…","Save JSON file…","Share CSV as text","Share JSON as text"},(d,which)->{if(which==0)createDocument(sessionCsv(),"text/csv","csv",REQ_EXPORT_CSV);else if(which==1)createDocument(sessionJson(),"application/json","json",REQ_EXPORT_JSON);else if(which==2)shareText(sessionCsv(),"Bluetooth AI Lab session (CSV)");else shareText(sessionJson(),"Bluetooth AI Lab session (JSON)");}).setNegativeButton("Cancel",null).show();}
     private void createDocument(String content,String mime,String ext,int requestCode){pendingExport=content;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,exportFileName(ext));try{startActivityForResult(i,requestCode);}catch(Exception e){pendingExport=null;toast("No file picker available.");log("Export failed: "+e.getMessage());}}
