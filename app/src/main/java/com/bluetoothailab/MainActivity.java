@@ -60,6 +60,7 @@ public class MainActivity extends Activity {
     private static final String KEY_PERMISSIONS_ASKED = "permissions_asked";
     private static final int REQ_EXPORT_CSV = 44, REQ_EXPORT_JSON = 45;
     private static final int GATT_TIMEOUT_MS = 8000;
+    private static final int CONNECT_TIMEOUT_MS = 15000;
     private final int BG = 0xff070b10, PANEL = 0xff101922, CYAN = 0xff00d5e8, MAGENTA = 0xffff2d78, MUTED = 0xff9db0be;
     private LinearLayout root, body, header;
     private TextView status;
@@ -111,13 +112,15 @@ public class MainActivity extends Activity {
         setContentView(root);
     }
     private void createSession() {
-        session = new GattSession(transport, GATT_TIMEOUT_MS, new GattOperationQueue.Scheduler() {
+        session = new GattSession(transport, GATT_TIMEOUT_MS, CONNECT_TIMEOUT_MS, new GattOperationQueue.Scheduler() {
             @Override public void schedule(Runnable task, long delayMs) { handler.postDelayed(task, delayMs); }
             @Override public void cancel(Runnable task) { handler.removeCallbacks(task); }
         }, new GattSession.Listener() {
             @Override public void onLog(String message) { log("GATT " + message); }
             @Override public void onStateChanged() { if ("Device Inspector".equals(page) || "ESP32 Controller".equals(page)) showPage(page); }
             @Override public void onMessage(String message) { toast(message); }
+            @Override public void onConnectRequested() { startConnection(); }
+            @Override public void onConnectTimedOut() { if(gatt!=null)closeGatt(gatt); }
         });
     }
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
@@ -202,12 +205,13 @@ public class MainActivity extends Activity {
     private void inspector(){heading("DEVICE INSPECTOR");if(selected==null){note("Select an observed or paired device from a scanner first. The app never connects automatically.");addButton("GO TO BLE SCANNER",()->showPage("BLE Scanner"));addButton("GO TO CLASSIC SCANNER",()->showPage("Classic Scanner"));return;}
         card(selected.name,"Source: "+selected.source+"\nAddress: "+selected.address+"\nRSSI: "+(selected.rssi==0?"not reported":selected.rssi+" dBm")+"\nLast observed: "+new Date(selected.seen)+"\nAdvertised UUIDs: "+(selected.services.isEmpty()?"none reported":selected.services),null);
         TextView conn=text(session.status(),14,CYAN,true);body.addView(conn);
-        if(gatt!=null)note("ATT MTU: "+session.mtu()+" bytes · "+session.payloadLimit()+" payload bytes per operation. GATT operations run one at a time with a "+(GATT_TIMEOUT_MS/1000)+" s timeout.");
+        if(gatt!=null)note("ATT MTU: "+session.mtu()+" bytes · "+session.payloadLimit()+" payload bytes per operation. GATT operations run one at a time with a "+(GATT_TIMEOUT_MS/1000)+" s timeout; a connection attempt that never answers is abandoned after "+(CONNECT_TIMEOUT_MS/1000)+" s and retried up to "+GattSession.MAX_RECONNECT_ATTEMPTS+" times.");
         if("BLE".equals(selected.source))addButton(gatt==null?"CONNECT AND DISCOVER GATT":"DISCONNECT",()->{if(gatt==null)connectSelected();else disconnectGatt();});else note("This selection came from Classic discovery or the bonded-device list. GATT connection is offered only for devices observed in the BLE scanner.");
         if(gatt!=null&&gatt.getServices()!=null){for(BluetoothGattService s:gatt.getServices()){heading("SERVICE · "+s.getUuid());for(BluetoothGattCharacteristic c:s.getCharacteristics())characteristicCard(s,c);}}
         if(gatt==null)note("GATT services appear only after a user-initiated connection to a connectable BLE peripheral. Classic profiles are not GATT.");
     }
-    private void connectSelected(){if(selected==null)return;if(!ready())return;try{if(adapter.isDiscovering())adapter.cancelDiscovery();session.beginConnecting();showPage("Device Inspector");gatt=selected.device.connectGatt(this,false,gattCallback, BluetoothDevice.TRANSPORT_LE);transport.setGatt(gatt);log("User initiated GATT connection to "+selected.address);}catch(SecurityException e){requestBtPermissions();}catch(Exception e){session.connectionAttemptFailed();toast("Connect failed: "+e.getMessage());showPage("Device Inspector");}}
+    private void connectSelected(){if(selected==null)return;if(!ready())return;try{if(adapter.isDiscovering())adapter.cancelDiscovery();log("User initiated GATT connection to "+selected.address);session.connect();showPage("Device Inspector");}catch(SecurityException e){requestBtPermissions();}}
+    private void startConnection(){if(selected==null){session.connectionAttemptFailed();return;}try{gatt=selected.device.connectGatt(this,false,gattCallback, BluetoothDevice.TRANSPORT_LE);transport.setGatt(gatt);if(gatt==null){toast("Connect request was refused.");session.connectionAttemptFailed();}}catch(SecurityException e){requestBtPermissions();session.connectionAttemptFailed();}catch(Exception e){toast("Connect failed: "+e.getMessage());session.connectionAttemptFailed();}}
     private final BluetoothGattCallback gattCallback=new BluetoothGattCallback(){
         @Override public void onConnectionStateChange(BluetoothGatt g,int statusCode,int newState){runOnUiThread(()->{boolean up=statusCode==BluetoothGatt.GATT_SUCCESS&&newState==BluetoothProfile.STATE_CONNECTED;if(!up)closeGatt(g);session.connectionStateChanged(statusCode,up);});}
         @Override public void onServicesDiscovered(BluetoothGatt g,int statusCode){runOnUiThread(()->session.servicesDiscovered(statusCode));}

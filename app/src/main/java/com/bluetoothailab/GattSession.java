@@ -3,12 +3,13 @@ package com.bluetoothailab;
 import java.util.UUID;
 
 /**
- * GATT session state machine: connection state, negotiated MTU, and one-at-a-time operations.
+ * GATT session state machine: connection lifecycle, negotiated MTU, and one-at-a-time operations.
  *
  * <p>Deliberately free of Android types. The app backs {@link GattTransport} with a live
- * BluetoothGatt and feeds the callback entry points below; tests use a fake transport and drive the
- * same code. Operations are serialized by {@link GattOperationQueue}, which also rejects callbacks
- * from a timed-out operation and must not start queued work on a closing connection.
+ * BluetoothGatt, starts each connection attempt when the session asks for one, and feeds the
+ * callback entry points below; tests use a fake transport and drive the same code. A connection
+ * attempt that never answers is abandoned after a timeout, and an unexpected drop is retried a
+ * bounded number of times.
  */
 public final class GattSession {
 
@@ -16,30 +17,49 @@ public final class GattSession {
     public static final int DEFAULT_MTU = 23;
     public static final int MAX_MTU = 517;
 
+    /** Retries after an unexpected drop, so a flaky link gets a few chances and then gives up. */
+    public static final int MAX_RECONNECT_ATTEMPTS = 2;
+    public static final long RECONNECT_DELAY_MS = 2000;
+
     static final byte[] ENABLE_NOTIFICATION = {0x01, 0x00};
     static final byte[] ENABLE_INDICATION = {0x02, 0x00};
 
-    /** Receives log lines, UI refresh requests, and messages the user should see. */
+    /** Receives log lines, UI refresh requests, messages, and connection lifecycle requests. */
     public interface Listener {
         void onLog(String message);
 
         void onStateChanged();
 
         void onMessage(String message);
+
+        /** The session wants a connection attempt started now; the host opens the BluetoothGatt. */
+        void onConnectRequested();
+
+        /** An attempt timed out without any callback; the host should close any half-open link. */
+        void onConnectTimedOut();
     }
 
     private final GattTransport transport;
     private final GattOperationQueue queue;
+    private final GattOperationQueue.Scheduler scheduler;
     private final Listener listener;
+    private final long connectTimeoutMs;
     private boolean connected;
+    private boolean userDisconnected;
     private int mtu = DEFAULT_MTU;
+    private int reconnectAttempts;
     private String status = "Not connected";
+    private Runnable attemptTimeout;
+    private Runnable reconnectDelay;
+    private boolean attemptAbandoned;
 
-    public GattSession(GattTransport transport, long timeoutMs, GattOperationQueue.Scheduler scheduler,
-                       Listener listener) {
+    public GattSession(GattTransport transport, long operationTimeoutMs, long connectTimeoutMs,
+                       GattOperationQueue.Scheduler scheduler, Listener listener) {
         this.transport = transport;
+        this.connectTimeoutMs = connectTimeoutMs;
+        this.scheduler = scheduler;
         this.listener = listener;
-        this.queue = new GattOperationQueue(timeoutMs, scheduler, new GattOperationQueue.Listener() {
+        this.queue = new GattOperationQueue(operationTimeoutMs, scheduler, new GattOperationQueue.Listener() {
             @Override
             public void onLog(String message) {
                 GattSession.this.listener.onLog(message);
@@ -68,32 +88,46 @@ public final class GattSession {
         return mtu - 3;
     }
 
-    /** Marks the user-initiated connection attempt, before the stack replies. */
-    public void beginConnecting() {
-        status = "Connecting…";
-    }
-
-    /** Marks a connection attempt the stack refused before any callback arrived. */
-    public void connectionAttemptFailed() {
+    /** Starts a user-initiated session: first attempt now, then bounded retries if it fails. */
+    public void connect() {
+        userDisconnected = false;
+        reconnectAttempts = 0;
         connected = false;
         mtu = DEFAULT_MTU;
-        status = "Connection failed";
+        status = "Connecting…";
         listener.onStateChanged();
+        startAttempt();
     }
 
     /** From onConnectionStateChange: a non-zero status is an error, otherwise connectedNow is the state. */
     public void connectionStateChanged(int statusCode, boolean connectedNow) {
+        if (attemptAbandoned) {
+            // The timeout already scheduled the retry; this callback is only the closed link.
+            attemptAbandoned = false;
+            connected = false;
+            mtu = DEFAULT_MTU;
+            listener.onLog("abandoned link closed (status " + statusCode + ").");
+            queue.abort("connection closed");
+            listener.onStateChanged();
+            return;
+        }
+        cancel(attemptTimeout);
+        attemptTimeout = null;
+        cancel(reconnectDelay);
+        reconnectDelay = null;
+
         if (statusCode != GATT_SUCCESS) {
             connected = false;
             mtu = DEFAULT_MTU;
-            status = "GATT error " + statusCode;
             listener.onLog("connection error " + statusCode);
             queue.abort("connection error " + statusCode);
+            retry("GATT error " + statusCode);
             listener.onStateChanged();
             return;
         }
         if (connectedNow) {
             connected = true;
+            reconnectAttempts = 0;
             mtu = DEFAULT_MTU;
             status = "Connected · negotiating MTU";
             listener.onLog("connected; requesting MTU.");
@@ -116,10 +150,20 @@ public final class GattSession {
         } else {
             connected = false;
             mtu = DEFAULT_MTU;
-            status = "Disconnected";
             listener.onLog("disconnected.");
             queue.abort("connection closed");
+            if (userDisconnected) {
+                status = "Disconnected";
+            } else {
+                retry("connection lost");
+            }
         }
+        listener.onStateChanged();
+    }
+
+    /** Marks an attempt the host could not even start. */
+    public void connectionAttemptFailed() {
+        attemptFailed("connect request rejected");
         listener.onStateChanged();
     }
 
@@ -244,17 +288,85 @@ public final class GattSession {
         return true;
     }
 
-    /** Ends the session locally: pending work fails and nothing queued starts. */
+    /** Ends the session on purpose: no retries, pending work fails, nothing queued starts. */
     public void disconnect(String reason) {
+        userDisconnected = true;
         connected = false;
         mtu = DEFAULT_MTU;
+        cancel(attemptTimeout);
+        attemptTimeout = null;
+        cancel(reconnectDelay);
+        reconnectDelay = null;
         status = "Disconnected";
         queue.abort(reason);
+        listener.onStateChanged();
     }
 
-    /** Drops all work without reporting, for teardown. */
+    /** Drops all work and pending timers without reporting, for teardown. */
     public void clear() {
+        cancel(attemptTimeout);
+        attemptTimeout = null;
+        cancel(reconnectDelay);
+        reconnectDelay = null;
         queue.clear();
+    }
+
+    /** Schedules the connection timeout, then asks the host to open the link. */
+    private void startAttempt() {
+        attemptAbandoned = false;
+        cancel(attemptTimeout);
+        cancel(reconnectDelay);
+        reconnectDelay = null;
+        attemptTimeout = new Runnable() {
+            @Override
+            public void run() {
+                attemptTimedOut();
+            }
+        };
+        scheduler.schedule(attemptTimeout, connectTimeoutMs);
+        listener.onConnectRequested();
+    }
+
+    private void attemptTimedOut() {
+        attemptTimeout = null;
+        attemptAbandoned = true;
+        listener.onLog("connection attempt timed out after " + (connectTimeoutMs / 1000) + "s.");
+        listener.onConnectTimedOut();
+        attemptFailed("timed out");
+    }
+
+    private void attemptFailed(String detail) {
+        connected = false;
+        mtu = DEFAULT_MTU;
+        cancel(attemptTimeout);
+        attemptTimeout = null;
+        listener.onLog("connection attempt failed: " + detail + ".");
+        retry(detail);
+        listener.onStateChanged();
+    }
+
+    /** Waits, then tries once more, until {@link #MAX_RECONNECT_ATTEMPTS} is used up. */
+    private void retry(String cause) {
+        if (userDisconnected) {
+            status = "Disconnected";
+            return;
+        }
+        if (reconnectAttempts >= MAX_RECONNECT_ATTEMPTS) {
+            status = "Disconnected · reconnect failed";
+            listener.onLog("reconnect failed after " + reconnectAttempts + " attempt(s): " + cause + ".");
+            return;
+        }
+        reconnectAttempts++;
+        status = "Reconnecting… (" + reconnectAttempts + "/" + MAX_RECONNECT_ATTEMPTS + ")";
+        listener.onLog("reconnect " + reconnectAttempts + "/" + MAX_RECONNECT_ATTEMPTS + " in "
+                + (RECONNECT_DELAY_MS / 1000) + "s: " + cause + ".");
+        reconnectDelay = new Runnable() {
+            @Override
+            public void run() {
+                startAttempt();
+            }
+        };
+        scheduler.schedule(reconnectDelay, RECONNECT_DELAY_MS);
     }
 
     private boolean ensureConnected(String label) {
@@ -272,6 +384,12 @@ public final class GattSession {
 
     private void complete(boolean ok, String detail) {
         queue.complete(ok, detail);
+    }
+
+    private void cancel(Runnable task) {
+        if (task != null) {
+            scheduler.cancel(task);
+        }
     }
 
     private UUID requireUuid(String characteristicUuid) {

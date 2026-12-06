@@ -68,7 +68,7 @@ Install the debug build with `adb install -r app/build/outputs/apk/debug/app-deb
 
 - Live, deduplicated BLE scan results from `BluetoothLeScanner`: advertised name when present, address as reported by Android, RSSI, advertised service UUIDs, and last-seen time; start, stop, restart, and scan error feedback.
 - Separate Android Classic discovery using `BluetoothAdapter.startDiscovery()`, with bonded devices clearly separated from new discoveries.
-- Explicitly selected BLE device GATT connection, service and characteristic enumeration, property display, reads, confirmed writes, standard CCCD notification enabling, descriptor UUID display, and notifications.
+- Explicitly selected BLE device GATT connection, service and characteristic enumeration, property display, reads, confirmed writes, standard CCCD notification enabling, descriptor UUID display, and notifications. A connection attempt that never answers is abandoned after 15 s, and an unexpected drop is retried up to two times 2 s apart before the session gives up and says so.
 - ESP32-oriented generic workflow: use observed GATT data or enter documented service/characteristic UUIDs and a value yourself; existence and writability are validated against the connected peripheral. A confirmation prompt is required before any write.
 - Offline, rule-based assistant that identifies observed data separately from general interpretation and warns where UUID meanings or security conclusions cannot be established from a scan. It is not a trained generative AI model.
 - Session activity log, settings/permission guidance, dark cyber-lab UI, no analytics, ads, cloud calls, account, or API key.

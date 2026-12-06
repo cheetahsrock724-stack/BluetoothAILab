@@ -14,6 +14,7 @@ import org.junit.Test;
 public class GattSessionTest {
 
     private static final long TIMEOUT_MS = 8000;
+    private static final long CONNECT_TIMEOUT_MS = 15000;
     private static final String CHAR_A = "6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01";
     private static final String CHAR_B = "00002a00-0000-1000-8000-00805f9b34fb";
 
@@ -25,11 +26,12 @@ public class GattSessionTest {
 
     @Before
     public void setUp() {
-        session = new GattSession(transport, TIMEOUT_MS, scheduler, listener);
+        session = new GattSession(transport, TIMEOUT_MS, CONNECT_TIMEOUT_MS, scheduler, listener);
     }
 
     /** Drives the happy path to a connected, discovered session with a 247 byte MTU. */
     private void connectAndDiscover() {
+        session.connect();
         session.connectionStateChanged(GattSession.GATT_SUCCESS, true);
         session.mtuChanged(247, GattSession.GATT_SUCCESS);
         session.servicesDiscovered(GattSession.GATT_SUCCESS);
@@ -38,8 +40,148 @@ public class GattSessionTest {
         listener.messages.clear();
     }
 
+    private boolean hasLog(String text) {
+        for (String log : listener.logs) {
+            if (log.contains(text)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    @Test
+    public void connectAsksTheHostToOpenAConnection() {
+        session.connect();
+
+        assertEquals(1, listener.connectRequests);
+        assertEquals("Connecting…", session.status());
+        assertTrue(scheduler.delays.contains(CONNECT_TIMEOUT_MS));
+    }
+
+    @Test
+    public void connectThatNeverCallsBackTimesOutAndAsksAgain() {
+        session.connect();
+
+        scheduler.fire(); // connection attempt timeout
+
+        assertEquals(1, listener.timeouts);
+        assertEquals("Reconnecting… (1/2)", session.status());
+        assertTrue(hasLog("connection attempt timed out after 15s"));
+        assertFalse(session.isConnected());
+
+        scheduler.fire(); // reconnect delay elapses
+
+        assertEquals(2, listener.connectRequests);
+    }
+
+    @Test
+    public void reconnectGivesUpAfterTheConfiguredAttempts() {
+        session.connect();
+
+        scheduler.fire(); // attempt 1 timeout
+        scheduler.fire(); // attempt 2
+        scheduler.fire(); // attempt 2 timeout
+        scheduler.fire(); // attempt 3
+        scheduler.fire(); // attempt 3 timeout
+
+        assertEquals(1 + GattSession.MAX_RECONNECT_ATTEMPTS, listener.connectRequests);
+        assertEquals("Disconnected · reconnect failed", session.status());
+        assertTrue(hasLog("reconnect failed after 2 attempt(s)"));
+    }
+
+    @Test
+    public void successfulConnectionCancelsTheConnectTimeout() {
+        session.connect();
+
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, true);
+
+        assertEquals("Connected · negotiating MTU", session.status());
+        assertFalse(scheduler.delays.subList(scheduler.delays.size() - 1, scheduler.delays.size())
+                .contains(CONNECT_TIMEOUT_MS));
+
+        scheduler.fire(); // a GATT operation timeout, not a reconnect
+
+        assertEquals(1, listener.connectRequests);
+        assertFalse(session.status().startsWith("Reconnecting"));
+    }
+
+    @Test
+    public void unexpectedDisconnectRequestsAReconnectAfterADelay() {
+        connectAndDiscover();
+
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, false);
+
+        assertEquals("Reconnecting… (1/2)", session.status());
+        assertFalse(session.isConnected());
+        assertTrue(scheduler.delays.contains(GattSession.RECONNECT_DELAY_MS));
+
+        scheduler.fire();
+
+        assertEquals(2, listener.connectRequests);
+    }
+
+    @Test
+    public void aSuccessfulReconnectResetsTheAttemptCount() {
+        connectAndDiscover();
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, false);
+        scheduler.fire(); // retry attempt starts
+
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, true);
+        assertEquals("Connected · negotiating MTU", session.status());
+
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, false);
+        assertEquals("Reconnecting… (1/2)", session.status());
+    }
+
+    @Test
+    public void userDisconnectDoesNotReconnect() {
+        connectAndDiscover();
+
+        session.disconnect("disconnected by user");
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, false);
+
+        assertEquals("Disconnected", session.status());
+        assertEquals(1, listener.connectRequests);
+        assertEquals(0, scheduler.size());
+    }
+
+    @Test
+    public void connectionErrorSchedulesAReconnect() {
+        session.connect();
+
+        session.connectionStateChanged(133, false);
+
+        assertEquals("Reconnecting… (1/2)", session.status());
+        assertTrue(hasLog("connection error 133"));
+        assertFalse(session.isConnected());
+    }
+
+    @Test
+    public void attemptThatCannotStartIsRetried() {
+        session.connect();
+
+        session.connectionAttemptFailed();
+
+        assertEquals("Reconnecting… (1/2)", session.status());
+        assertTrue(hasLog("connection attempt failed: connect request rejected"));
+    }
+
+    @Test
+    public void clearStopsAPendingReconnect() {
+        connectAndDiscover();
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, false);
+        assertEquals(1, scheduler.size());
+
+        session.clear();
+        scheduler.fire();
+
+        assertEquals(0, scheduler.size());
+        assertEquals(1, listener.connectRequests);
+    }
+
     @Test
     public void connectingRequestsMtuThenDiscoveryInOrder() {
+        session.connect();
         session.connectionStateChanged(GattSession.GATT_SUCCESS, true);
 
         assertEquals(Arrays.asList("requestMtu 517"), transport.calls);
@@ -63,6 +205,7 @@ public class GattSessionTest {
 
     @Test
     public void failedMtuRequestStillLetsDiscoveryRun() {
+        session.connect();
         session.connectionStateChanged(GattSession.GATT_SUCCESS, true);
 
         session.mtuChanged(0, 1);
@@ -192,13 +335,12 @@ public class GattSessionTest {
     }
 
     @Test
-    public void connectionErrorAbortsWorkAndResetsMtu() {
+    public void connectionErrorAbortsPendingWorkAndResetsMtu() {
         connectAndDiscover();
         session.readCharacteristic(CHAR_A);
 
         session.connectionStateChanged(133, false);
 
-        assertEquals("GATT error 133", session.status());
         assertEquals(GattSession.DEFAULT_MTU, session.mtu());
         assertFalse(session.isConnected());
         assertTrue(listener.messages.get(0).startsWith("read 6b1d0002 failed: connection error 133"));
@@ -214,22 +356,29 @@ public class GattSessionTest {
     }
 
     @Test
-    public void connectionAttemptFailureIsVisibleWithoutAConnection() {
-        session.beginConnecting();
-        assertEquals("Connecting…", session.status());
+    public void closingTheAbandonedLinkDoesNotConsumeAnotherAttempt() {
+        session.connect();
+        scheduler.fire(); // attempt timeout schedules retry 1
 
-        session.connectionAttemptFailed();
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, false); // the abandoned link reports in
 
-        assertEquals("Connection failed", session.status());
-        assertFalse(session.isConnected());
+        assertEquals("Reconnecting… (1/2)", session.status());
+        assertEquals(1, listener.connectRequests);
+        assertTrue(hasLog("abandoned link closed"));
+
+        scheduler.fire(); // the retry delay still elapses
+
+        assertEquals(2, listener.connectRequests);
     }
 
     private static final class FakeScheduler implements GattOperationQueue.Scheduler {
         final List<Runnable> tasks = new ArrayList<>();
+        final List<Long> delays = new ArrayList<>();
 
         @Override
         public void schedule(Runnable task, long delayMs) {
             tasks.add(task);
+            delays.add(delayMs);
         }
 
         @Override
@@ -243,6 +392,10 @@ public class GattSessionTest {
             for (Runnable task : copy) {
                 task.run();
             }
+        }
+
+        int size() {
+            return tasks.size();
         }
     }
 
@@ -277,7 +430,6 @@ public class GattSessionTest {
         public boolean writeCharacteristic(String characteristicUuid, byte[] value, boolean withoutResponse) {
             calls.add("writeCharacteristic " + characteristicUuid + " " + value.length + " bytes"
                     + (withoutResponse ? " no-response" : ""));
-            lastWritten = value;
             return writeResult;
         }
 
@@ -292,8 +444,6 @@ public class GattSessionTest {
             calls.add("writeClientConfiguration " + characteristicUuid + " " + hex(value));
             return cccdResult;
         }
-
-        byte[] lastWritten;
 
         private static String hex(byte[] value) {
             StringBuilder out = new StringBuilder();
@@ -311,6 +461,8 @@ public class GattSessionTest {
         final List<String> logs = new ArrayList<>();
         final List<String> messages = new ArrayList<>();
         int stateChanges;
+        int connectRequests;
+        int timeouts;
 
         @Override
         public void onLog(String message) {
@@ -325,6 +477,16 @@ public class GattSessionTest {
         @Override
         public void onMessage(String message) {
             messages.add(message);
+        }
+
+        @Override
+        public void onConnectRequested() {
+            connectRequests++;
+        }
+
+        @Override
+        public void onConnectTimedOut() {
+            timeouts++;
         }
     }
 }
