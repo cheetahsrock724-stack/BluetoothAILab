@@ -296,6 +296,11 @@ public final class GattSession {
         return subscriptions.containsKey(characteristicUuid);
     }
 
+    /** The CCCD subscriptions currently held, so a rebuilt screen can re-arm them after reconnecting. */
+    public Map<String, Boolean> subscriptions() {
+        return new LinkedHashMap<>(subscriptions);
+    }
+
     public boolean isIndication(String characteristicUuid) {
         Boolean indication = subscriptions.get(characteristicUuid);
         return indication != null && indication;

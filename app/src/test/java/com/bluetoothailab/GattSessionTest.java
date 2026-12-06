@@ -525,6 +525,23 @@ public class GattSessionTest {
     }
 
     @Test
+    public void subscriptionsAreExposedSoTheyCanBeRearmed() {
+        connectAndDiscover();
+        assertTrue(session.subscriptions().isEmpty());
+
+        session.subscribe(CHAR_A, true);
+        session.descriptorWrite(CHAR_A, GattSession.GATT_SUCCESS);
+
+        assertEquals(1, session.subscriptions().size());
+        assertTrue(session.subscriptions().get(CHAR_A));
+
+        session.unsubscribe(CHAR_A);
+        session.descriptorWrite(CHAR_A, GattSession.GATT_SUCCESS);
+
+        assertTrue(session.subscriptions().isEmpty());
+    }
+
+    @Test
     public void disconnectingForgetsSubscriptions() {
         connectAndDiscover();
         session.subscribe(CHAR_A, false);

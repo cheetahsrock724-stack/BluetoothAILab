@@ -63,6 +63,7 @@ public class MainActivity extends Activity {
     private static final int GATT_TIMEOUT_MS = 8000;
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int NOTIFICATION_ROWS_SHOWN = 20;
+    private static final String KEY_SNAPSHOT = "session_snapshot";
     private final int BG = 0xff070b10, PANEL = 0xff101922, CYAN = 0xff00d5e8, MAGENTA = 0xffff2d78, MUTED = 0xff9db0be;
     private LinearLayout root, body, header;
     private TextView status;
@@ -82,6 +83,7 @@ public class MainActivity extends Activity {
     private GattSession session;
     private DeviceRow connectTarget;
     private final NotificationLog notifications = new NotificationLog();
+    private final List<SessionSnapshot.Subscription> rearmSubscriptions = new ArrayList<>();
     private LinearLayout bleListHost;
     private TextView latestDetails, notificationSummary;
     private LinearLayout notificationList;
@@ -104,7 +106,9 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         askedPermissions=getPreferences().getBoolean(KEY_PERMISSIONS_ASKED,false);
         BluetoothManager manager=(BluetoothManager)getSystemService(BLUETOOTH_SERVICE); adapter=manager==null?null:manager.getAdapter();
-        sessionStore=new SessionStore(new File(getFilesDir(),"sessions")); buildShell(); createSession(); showPage("Dashboard"); initialized=true; log("App opened; Bluetooth actions are foreground-only.");
+        sessionStore=new SessionStore(new File(getFilesDir(),"sessions")); buildShell(); createSession();
+        boolean restored=restore(state); if(!restored)showPage("Dashboard"); initialized=true;
+        log(restored?"Session restored after Android recreated the screen.":"App opened; Bluetooth actions are foreground-only.");
     }
 
     private void buildShell() {
@@ -129,6 +133,49 @@ public class MainActivity extends Activity {
             @Override public void onConnectRequested() { startConnection(); }
             @Override public void onConnectTimedOut() { if(gatt!=null)closeGatt(gatt); }
         });
+    }
+    /**
+     * Rebuilds the session from a saved snapshot: log, device rows, notification history, page and
+     * selection, then reopens the link and re-arms the subscriptions once services are reported.
+     * Rotation never reaches here because the Activity handles that configuration change itself;
+     * this covers process death and the changes Android still recreates for (font size, locale).
+     */
+    private boolean restore(Bundle state) {
+        if (state == null) return false;
+        SessionSnapshot snapshot = SessionSnapshot.decode(state.getString(KEY_SNAPSHOT));
+        if (snapshot.isEmpty()) return false;
+        for (String entry : snapshot.logEntries) activityLog.add(entry);
+        for (NotificationLog.Entry e : snapshot.notifications) notifications.add(e.at, e.characteristicUuid, e.value, e.indication);
+        for (SessionSnapshot.Device d : snapshot.devices) { DeviceRow row = rowFor(d); if (row != null) ("BLE".equals(d.source) ? bleDevices : classicDevices).put(row.address, row); }
+        selected = deviceByAddress(snapshot.selectedAddress); connectTarget = deviceByAddress(snapshot.targetAddress);
+        rearmSubscriptions.addAll(snapshot.subscriptions);
+        showPage(snapshot.page.isEmpty() ? "Dashboard" : snapshot.page);
+        if (connectTarget != null) { log("Reopening the GATT link to " + connectTarget.address + " after the restore."); session.connect(); }
+        return true;
+    }
+    private DeviceRow rowFor(SessionSnapshot.Device d) {
+        if (adapter == null) return null;
+        try { DeviceRow row = new DeviceRow(adapter.getRemoteDevice(d.address), d.name, d.rssi, d.source, d.services); row.seen = d.seen; return row; }
+        catch (SecurityException | IllegalArgumentException e) { return null; }
+    }
+    private DeviceRow deviceByAddress(String address) {
+        if (address == null || address.isEmpty()) return null;
+        DeviceRow row = bleDevices.get(address); return row != null ? row : classicDevices.get(address);
+    }
+    /** Re-enables the subscriptions the snapshot captured, once the new link has reported its services. */
+    private void rearmSubscriptions() {
+        if (rearmSubscriptions.isEmpty() || gatt == null || gatt.getServices() == null) return;
+        List<SessionSnapshot.Subscription> pending = new ArrayList<>(rearmSubscriptions); rearmSubscriptions.clear();
+        for (SessionSnapshot.Subscription s : pending) { if (session.subscribe(s.characteristicUuid, s.indication)) log("Re-subscribed " + s.characteristicUuid + " after the restore."); }
+    }
+    private SessionSnapshot currentSnapshot() {
+        List<SessionSnapshot.Device> rows = new ArrayList<>();
+        addRows(rows, bleDevices.values()); addRows(rows, classicDevices.values());
+        Map<String, Boolean> subscriptions = session == null ? new LinkedHashMap<String, Boolean>() : session.subscriptions();
+        return SessionSnapshot.of(page, selected == null ? "" : selected.address, connectTarget == null ? "" : connectTarget.address, activityLog.entries(), rows, notifications.entries(), subscriptions);
+    }
+    private void addRows(List<SessionSnapshot.Device> out, java.util.Collection<DeviceRow> rows) {
+        for (DeviceRow r : rows) out.add(new SessionSnapshot.Device(r.source, r.name, r.address, r.rssi, r.services, r.seen));
     }
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return t;}
@@ -226,7 +273,7 @@ public class MainActivity extends Activity {
     private void startConnection(){if(connectTarget==null){session.connectionAttemptFailed();return;}try{gatt=connectTarget.device.connectGatt(this,false,gattCallback, BluetoothDevice.TRANSPORT_LE);transport.setGatt(gatt);if(gatt==null){toast("Connect request was refused.");session.connectionAttemptFailed();}}catch(SecurityException e){requestBtPermissions();session.connectionAttemptFailed();}catch(Exception e){toast("Connect failed: "+e.getMessage());session.connectionAttemptFailed();}}
     private final BluetoothGattCallback gattCallback=new BluetoothGattCallback(){
         @Override public void onConnectionStateChange(BluetoothGatt g,int statusCode,int newState){runOnUiThread(()->{boolean up=statusCode==BluetoothGatt.GATT_SUCCESS&&newState==BluetoothProfile.STATE_CONNECTED;if(!up)closeGatt(g);session.connectionStateChanged(statusCode,up);});}
-        @Override public void onServicesDiscovered(BluetoothGatt g,int statusCode){runOnUiThread(()->session.servicesDiscovered(statusCode));}
+        @Override public void onServicesDiscovered(BluetoothGatt g,int statusCode){runOnUiThread(()->{session.servicesDiscovered(statusCode);if(statusCode==BluetoothGatt.GATT_SUCCESS)rearmSubscriptions();});}
         @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,int statusCode){byte[] v=c.getValue();runOnUiThread(()->{toast(statusCode==0?"Read: "+hex(v):"Read failed · "+statusCode);log("Characteristic read "+c.getUuid()+": "+hex(v));session.characteristicRead(c.getUuid().toString(),statusCode);});}
         @Override public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int statusCode){runOnUiThread(()->{toast(statusCode==0?"Write complete":"Write failed · "+statusCode);log("Characteristic write result "+c.getUuid()+" · "+statusCode);session.characteristicWrite(c.getUuid().toString(),statusCode);});}
         @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c){byte[] copy=c.getValue()==null?new byte[0]:c.getValue().clone();runOnUiThread(()->{session.notification(c.getUuid().toString(),copy);});}
@@ -293,6 +340,7 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results){super.onRequestPermissionsResult(requestCode,permissions,results);if(requestCode==REQ_PERMS){boolean ok=true;for(int r:results)if(r!=PackageManager.PERMISSION_GRANTED)ok=false;if(ok)toast("Permission granted.");else if(permissionsBlocked())showPermissionBlocked();else toast("Permission denied. Bluetooth scanning and device details may be unavailable.");showPage(page);}}
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){super.onActivityResult(requestCode,resultCode,data);if(requestCode==REQ_EXPORT_CSV||requestCode==REQ_EXPORT_JSON){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)writeExport(data.getData());else{pendingExport=null;toast("Export cancelled.");}}else if(requestCode==REQ_ENABLE){if(resultCode==RESULT_OK)toast("Bluetooth enabled.");else toast("Bluetooth remains disabled.");showPage(page);}}
     @Override protected void onResume(){super.onResume();if(initialized&&"Settings".equals(page))showPage(page);}
+    @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString(KEY_SNAPSHOT,currentSnapshot().encode());}
     @Override protected void onStop(){super.onStop();if(scanning)stopBle();try{if(adapter!=null&&adapter.isDiscovering())adapter.cancelDiscovery();}catch(SecurityException ignored){}}
     @Override protected void onDestroy(){if(scanning)stopBle();session.clear();if(gatt!=null){try{gatt.disconnect();gatt.close();}catch(SecurityException ignored){}gatt=null;}if(classicReceiverRegistered){try{unregisterReceiver(classicReceiver);}catch(Exception ignored){}classicReceiverRegistered=false;}super.onDestroy();}
 }
