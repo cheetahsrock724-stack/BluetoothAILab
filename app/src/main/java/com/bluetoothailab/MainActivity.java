@@ -38,14 +38,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import org.json.JSONArray;
-import org.json.JSONException;
-import org.json.JSONObject;
 
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.Date;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -240,7 +238,7 @@ public class MainActivity extends Activity {
     private String exportFileName(String ext){return "bluetoothailab-session-"+new SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+"."+ext;}
     private List<DeviceRow> allDevices(){List<DeviceRow> all=new ArrayList<>(bleDevices.values());all.addAll(classicDevices.values());return all;}
     private String sessionCsv(){List<SessionExport.Device> rows=new ArrayList<>();for(DeviceRow d:allDevices())rows.add(new SessionExport.Device(d.source,d.name,d.address,d.rssi,d.services,SessionExport.iso(d.seen)));return SessionExport.csv(rows,activityLog);}
-    private String sessionJson(){try{JSONObject root=new JSONObject();root.put("app","Bluetooth AI Lab");root.put("package",getPackageName());root.put("version",appVersion());root.put("exportedAt",SessionExport.iso(System.currentTimeMillis()));JSONArray devices=new JSONArray();for(DeviceRow d:allDevices()){JSONObject o=new JSONObject();o.put("source",d.source);o.put("name",d.name);o.put("address",d.address);if(d.rssi==0)o.put("rssiDbm",JSONObject.NULL);else o.put("rssiDbm",d.rssi);JSONArray services=new JSONArray();if(!d.services.isEmpty())for(String u:d.services.split(", "))services.put(u);o.put("advertisedServices",services);o.put("lastSeen",SessionExport.iso(d.seen));devices.put(o);}root.put("deviceCount",devices.length());root.put("devices",devices);JSONArray entries=new JSONArray();for(String e:activityLog){String[] p=SessionExport.splitLog(e);JSONObject o=new JSONObject();o.put("time",p[0]);o.put("message",p[1]);entries.put(o);}root.put("activityLog",entries);return root.toString(2)+"\n";}catch(JSONException e){log("JSON export failed: "+e.getMessage());return "{}";}}
+    private String sessionJson(){List<SessionJson.Device> devices=new ArrayList<>();for(DeviceRow d:allDevices()){List<String> uuids=new ArrayList<>();if(!d.services.isEmpty())uuids.addAll(Arrays.asList(d.services.split(", ")));devices.add(new SessionJson.Device(d.source,d.name,d.address,d.rssi==0?null:d.rssi,uuids,SessionExport.iso(d.seen)));}return SessionJson.build(getPackageName(),appVersion(),SessionExport.iso(System.currentTimeMillis()),devices,activityLog);}
     private String appVersion(){try{String v=getPackageManager().getPackageInfo(getPackageName(),0).versionName;return v==null?"unknown":v;}catch(Exception e){return "unknown";}}
     private void settings(){heading("SETTINGS & PERMISSIONS");note("Bluetooth AI Lab runs scans only while the app is in use. No background scan service, ads, analytics, cloud API, account, or API key.");card("ANDROID PERMISSIONS","Android 12+ uses Nearby devices (BLUETOOTH_SCAN / CONNECT). Android 6–11 requires foreground location permission for scan results. The app does not request location on Android 12+.",null);card("PERMISSION STATUS",permissionStatusText(),null);card("BLUETOOTH","Adapter: "+(adapter==null?"not available":adapter.isEnabled()?"enabled":"disabled")+"\nBLE rows are actual scan results; Classic rows come from Android discovery; paired rows come from the adapter bond list.",null);addButton("REQUEST BLUETOOTH PERMISSIONS",this::requestBtPermissions);addButton("OPEN APP SETTINGS",this::openAppSettings);addButton("STOP ALL SCANS",()->{stopBle();stopClassic();showPage("Settings");});addButton("DISCONNECT GATT",()->{disconnectGatt();showPage("Settings");});note("Data controls: clear scanner session results on their scanner screens. The activity log is local to this app process.");}
     private void log(String s){activityLog.add(new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())+"  "+s);if(activityLog.size()>300)activityLog.remove(0);}
