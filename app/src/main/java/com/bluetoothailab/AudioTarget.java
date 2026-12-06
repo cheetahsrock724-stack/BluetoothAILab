@@ -14,7 +14,7 @@ import java.util.Locale;
 public final class AudioTarget {
 
     static final int AUDIO_MAJOR = 0x04;
-    private static final String[] AUDIO_SERVICES = {"110a", "110b", "1107", "1108", "110e", "110f", "1112", "111e", "111f"};
+    private static final String AUDIO_SERVICES = "110a 110b 1107 1108 110e 110f 1112 111e 111f";
 
     private AudioTarget() {
     }
@@ -33,10 +33,8 @@ public final class AudioTarget {
         for (String raw : serviceUuids.split(",")) {
             String uuid = raw.trim().toLowerCase(Locale.US);
             String shortForm = uuid.length() == 4 ? uuid : uuid.length() >= 8 ? uuid.substring(4, 8) : "";
-            for (String audio : AUDIO_SERVICES) {
-                if (audio.equals(shortForm)) {
-                    return true;
-                }
+            if (AUDIO_SERVICES.contains(shortForm) && !shortForm.isEmpty()) {
+                return true;
             }
         }
         return false;

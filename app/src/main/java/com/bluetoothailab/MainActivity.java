@@ -22,7 +22,6 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
-import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
@@ -66,7 +65,7 @@ public class MainActivity extends Activity {
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int NOTIFICATION_ROWS_SHOWN = 20;
     private static final String KEY_SNAPSHOT = "session_snapshot";
-    private final int BG = Ui.BG, PANEL = Ui.SURFACE, RAISED = Ui.RAISED, CYAN = Ui.ACCENT, MAGENTA = Ui.MAGENTA, MUTED = Ui.MUTED;
+    private final int BG = Ui.BG, CYAN = Ui.ACCENT, MUTED = Ui.MUTED;
     private final AudioOut audioOut = new AudioOut(this);
     private LinearLayout root, body, header, navInner;
     private TextView status;
@@ -263,7 +262,7 @@ public class MainActivity extends Activity {
     private void card(String title,String details,Runnable tap){cardInto(body,title,details,tap);}
     private void cardInto(LinearLayout host,String title,String details,Runnable tap){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));host.addView(cardView(title,details,tap),lp);}
     private LinearLayout cardShell(){LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);c.setPadding(dp(16),dp(14),dp(16),dp(15));c.setBackground(Ui.card(this));return c;}
-    private LinearLayout cardView(String title,String details,Runnable tap){LinearLayout c=cardShell();c.addView(Ui.label(this,title,Ui.TEXT,12,.09f,true));TextView d=Ui.label(this,details,MUTED,12.5f,0f,false);d.setLineSpacing(dp(3),1f);d.setPadding(0,dp(7),0,0);c.addView(d);if(tap!=null){c.setClickable(true);c.setBackground(Ui.cardTappable(this));c.setOnClickListener(v->tap.run());}return c;}
+    private LinearLayout cardView(String title,String details,Runnable tap){LinearLayout c=cardShell();c.addView(Ui.label(this,title,Ui.TEXT,12,.09f,true));TextView d=Ui.label(this,details,MUTED,12.5f,0f,false);d.setText(Ui.mono(details));d.setLineSpacing(dp(3),1f);d.setPadding(0,dp(7),0,0);c.addView(d);if(tap!=null){c.setClickable(true);c.setBackground(Ui.cardTappable(this));c.setOnClickListener(v->tap.run());}return c;}
     private void dashboard(){
         heading("FIELD DASHBOARD"); note("Observe nearby Bluetooth radio traffic using this phone's hardware. No device connects unless you select it.");
         card("BLE DEVICES OBSERVED",bleDevices.size()+" unique device(s) in this session",()->showPage("BLE Scanner"));

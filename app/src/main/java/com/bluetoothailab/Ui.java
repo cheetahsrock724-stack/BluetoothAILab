@@ -2,10 +2,12 @@ package com.bluetoothailab;
 
 import android.content.Context;
 import android.content.res.ColorStateList;
-import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.graphics.drawable.RippleDrawable;
+import android.text.SpannableString;
+import android.text.Spanned;
+import android.text.style.TypefaceSpan;
 import android.widget.TextView;
 
 /**
@@ -25,10 +27,8 @@ final class Ui {
     static final int ACCENT = 0xff2ae2f2;
     static final int MAGENTA = 0xffff3d7f;
     static final int OK = 0xff3ee08c;
-    static final int WARN = 0xffffc65c;
 
     static final Typeface TITLE = Typeface.create("sans-serif-medium", Typeface.BOLD);
-    static final Typeface MONO = Typeface.create("monospace", Typeface.NORMAL);
 
     private Ui() {
     }
@@ -96,8 +96,14 @@ final class Ui {
         return t;
     }
 
-    /** Parses "#rrggbb" so callers can keep colours legible in code where they are used once. */
-    static int color(String hex) {
-        return Color.parseColor(hex);
+    /** The same text with every address, UUID and hex run switched to the monospace face. */
+    static CharSequence mono(String text) {
+        SpannableString styled = new SpannableString(text);
+        int[] ranges = MonoText.ranges(text);
+        for (int i = 0; i < ranges.length; i += 2) {
+            styled.setSpan(new TypefaceSpan("monospace"), ranges[i], ranges[i + 1],
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+        }
+        return styled;
     }
 }
