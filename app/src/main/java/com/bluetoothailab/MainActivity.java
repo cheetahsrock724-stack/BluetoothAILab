@@ -280,24 +280,30 @@ public class MainActivity extends Activity {
             entry.getKey().setBackground(on?Ui.rounded(Ui.ACCENT,dp(18),0,0):Ui.button(this));
         }
     }
-    /** The two chip rows are built once; a page change only restyles them. */
+    /**
+     * Three chip rows of three, built once; a page change only restyles them. Three across keeps a
+     * full screen name on one line at 360dp width and 1.3 font scale, and every chip is 48dp tall
+     * so it stays inside Android's minimum touch target.
+     */
     private void buildNav(){
         navInner.removeAllViews();
-        String[][] rows={{"DASHBOARD","Dashboard"},{"BLE SCANNER","BLE Scanner"},{"CLASSIC","Classic Scanner"},{"INSPECTOR","Device Inspector"}};
-        String[][] rows2={{"PANEL","Device Panel"},{"ESP32","ESP32 Controller"},{"ASSISTANT","AI Assistant"},{"LOG","Activity Log"},{"SETTINGS","Settings"}};
+        String[][] rows={{"DASHBOARD","Dashboard"},{"BLE SCANNER","BLE Scanner"},{"CLASSIC","Classic Scanner"}};
+        String[][] rows2={{"INSPECTOR","Device Inspector"},{"PANEL","Device Panel"},{"ESP32","ESP32 Controller"}};
+        String[][] rows3={{"ASSISTANT","AI Assistant"},{"LOG","Activity Log"},{"SETTINGS","Settings"}};
         navInner.addView(navRow(rows),new LinearLayout.LayoutParams(-1,-2));
         navInner.addView(navRow(rows2),new LinearLayout.LayoutParams(-1,-2));
+        navInner.addView(navRow(rows3),new LinearLayout.LayoutParams(-1,-2));
     }
     private LinearLayout navRow(String[][] items){
         LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
         for(String[] item:items){
             Button chip=new Button(this); chip.setText(item[0]); chip.setAllCaps(false); chip.setSingleLine(true);
-            chip.setTextSize(9f); chip.setLetterSpacing(.02f); chip.setTypeface(Ui.TITLE);
+            chip.setTextSize(11f); chip.setLetterSpacing(.03f); chip.setTypeface(Ui.TITLE); chip.setGravity(Gravity.CENTER);
             chip.setStateListAnimator(null);
-            chip.setMinHeight(0); chip.setMinimumHeight(0); chip.setMinWidth(0); chip.setMinimumWidth(0); chip.setPadding(0,0,0,0);
+            chip.setMinHeight(0); chip.setMinimumHeight(0); chip.setMinWidth(0); chip.setMinimumWidth(0); chip.setPadding(dp(2),0,dp(2),0);
             chip.setOnClickListener(v->showPage(item[1]));
             navChips.put(chip,item[1]);
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(38),1); lp.setMargins(dp(2),0,dp(2),dp(5)); row.addView(chip,lp);
+            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1); lp.setMargins(dp(2),0,dp(2),dp(5)); row.addView(chip,lp);
         }
         return row;
     }

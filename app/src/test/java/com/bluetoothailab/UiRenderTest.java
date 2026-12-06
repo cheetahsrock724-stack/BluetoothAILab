@@ -17,6 +17,9 @@ import java.io.File;
 import java.io.FileOutputStream;
 import java.lang.reflect.Method;
 
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertTrue;
+
 /**
  * Renders the real Activity to PNGs on the JVM so the layout can be inspected without a device.
  * Only a rendering aid: it proves the views measure, layout and draw, not that BLE or audio works.
@@ -53,11 +56,62 @@ public class UiRenderTest {
         renderPage(activity, "ESP32 Controller", "11-esp32");
     }
 
+    /**
+     * The smallest phone width the app targets at the largest supported font scale: the navigation
+     * must stay readable and every chip 48dp tall, which a default-size render cannot show.
+     */
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xxhdpi", fontScale = 1.3f)
+    public void renderAt360dpAndLargeFontScale() throws Exception {
+        final int w = 1080, h = 2220;
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        render(activity, "13-small-dashboard", w, h);
+        renderPage(activity, "Settings", "16-small-settings", w, h);
+        selectFakeDevice(activity);
+        renderPage(activity, "Device Inspector", "14-small-inspector-selected", w, h);
+        addFakeBleDevice(activity, "A4:CF:12:34:56:78", "BtAILab Buds", -54, "0000180f-0000-1000-8000-00805f9b34fb, 0000110b-0000-1000-8000-00805f9b34fb");
+        addFakeBleDevice(activity, "7C:2A:31:0B:9E:41", "(name not advertised)", -88, "0000fe9f-0000-1000-8000-00805f9b34fb");
+        renderPage(activity, "BLE Scanner", "15-small-scanner-rows", w, h);
+        assertChipsAreReadableAndTappable(activity);
+    }
+
+    /**
+     * Reads the measured navigation chips: every one must be at least 48dp tall and wide enough for
+     * its whole label, so a small screen with large text cannot clip a screen name.
+     */
+    private void assertChipsAreReadableAndTappable(MainActivity activity) throws Exception {
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField("navChips");
+        field.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        java.util.Map<android.widget.Button, String> chips =
+                (java.util.Map<android.widget.Button, String>) field.get(activity);
+        assertEquals(9, chips.size());
+        float density = activity.getResources().getDisplayMetrics().density;
+        for (java.util.Map.Entry<android.widget.Button, String> entry : chips.entrySet()) {
+            android.widget.Button chip = entry.getKey();
+            String label = entry.getValue();
+            int minHeight = (int) (48 * density + 0.5f);
+            assertTrue(label + " chip is " + chip.getHeight() + "px tall, below the 48dp touch target",
+                    chip.getHeight() >= minHeight);
+            String text = chip.getText().toString();
+            float spaced = chip.getPaint().measureText(text)
+                    + chip.getLetterSpacing() * chip.getTextSize() * text.length();
+            float available = chip.getWidth() - chip.getPaddingLeft() - chip.getPaddingRight();
+            assertTrue(label + " label needs " + spaced + "px but the chip gives " + available,
+                    spaced <= available);
+        }
+    }
+
     private void renderPage(MainActivity activity, String page, String name) throws Exception {
+        renderPage(activity, page, name, W, H);
+    }
+
+    private void renderPage(MainActivity activity, String page, String name, int width, int height) throws Exception {
         Method show = MainActivity.class.getDeclaredMethod("showPage", String.class);
         show.setAccessible(true);
         show.invoke(activity, page);
-        render(activity, name);
+        render(activity, name, width, height);
     }
 
     /** Puts a synthetic BLE row into the selection so the Inspector can be rendered with content. */
@@ -91,11 +145,15 @@ public class UiRenderTest {
     }
 
     private void render(MainActivity activity, String name) throws Exception {
+        render(activity, name, W, H);
+    }
+
+    private void render(MainActivity activity, String name, int width, int height) throws Exception {
         View root = activity.getWindow().getDecorView();
-        root.measure(MeasureSpec.makeMeasureSpec(W, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(H, MeasureSpec.EXACTLY));
-        root.layout(0, 0, W, H);
-        Bitmap bitmap = Bitmap.createBitmap(W, H, Bitmap.Config.ARGB_8888);
+        root.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+        root.layout(0, 0, width, height);
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
         root.draw(new Canvas(bitmap));
         File dir = new File("build/ui");
         dir.mkdirs();
