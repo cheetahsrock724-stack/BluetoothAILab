@@ -75,13 +75,36 @@ Install the debug build with `adb install -r app/build/outputs/apk/debug/app-deb
 - Adaptive cyber-lab launcher icon: dark grid background, cyan Bluetooth rune, magenta targeting accents, legacy PNG mipmaps for Android 6–7 and a monochrome layer for Android 13+ themed icons.
 - Android 12+ Nearby devices runtime permissions and Android 6–11 foreground location permission for scanning. Bluetooth enable prompt and permission-denial feedback.
 
+## Optional ESP32 test peripheral
+
+`esp32/BluetoothAILabEsp32/BluetoothAILabEsp32.ino` is a minimal Arduino sketch (ESP32 Arduino core, built-in BLE library, no extra dependencies) that gives the Device Inspector and ESP32 Controller screens a documented GATT contract to test against. It is example firmware for your own hardware, is not part of the APK, and has not been compiled or flashed in this workspace.
+
+| Item | Value |
+| --- | --- |
+| Device name | `BluetoothAILab-ESP32` |
+| Service UUID | `6b1d0001-9a4f-4d1c-8a3e-2f7c5d6e8b01` |
+| Characteristic UUID | `6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01` |
+| Properties | READ, WRITE, NOTIFY plus the standard CCCD `0x2902` |
+| Payload | UTF-8 text; every write and reply is at most 20 bytes |
+
+| Write (UTF-8 text) | Effect | Notification |
+| --- | --- | --- |
+| `LED ON` | on-board LED on (GPIO2) | `STATE LED=1` |
+| `LED OFF` | on-board LED off | `STATE LED=0` |
+| `PING` | none | `PONG` |
+| anything else | ignored | `ERR UNKNOWN` |
+
+A READ of the characteristic returns `STATE LED=<0|1> RX=<0..999>`, where `RX` counts writes since boot (saturating at 999).
+
+Usage: flash the sketch with the Arduino IDE or `arduino-cli` (board "ESP32 Dev Module"; change `LED_PIN` if your board's LED is not on GPIO2). In the app, open **BLE Scanner**, scan, select `BluetoothAILab-ESP32`, and tap **CONNECT AND DISCOVER GATT**. The characteristic then offers READ, WRITE VALUE and ENABLE NOTIFICATIONS: send `UTF-8:LED ON` (the app's UTF-8 prefix) and watch the notification in the activity log. The Controller screen's documented-shortcut form accepts the same service and characteristic UUIDs.
+
 ## Not implemented / limitations
 
 - No physical Samsung or other Android handset was available in this build workspace. BLE/Classic radio discovery, GATT operations, permission flows, Android 12–16 behavior, and APK installation have **not** been physically tested here. Do not treat compilation or device testing as completed.
 - The assistant is intentionally a small local rule-based explainer, not a general-purpose AI/LLM, and does not identify unknown vendors or certify security.
 - Classic discovery is implemented; Classic profile/RFCOMM communication is not. GATT inspection and ESP32 control apply to BLE peripherals only.
 - Notification activation uses the standard Client Characteristic Configuration Descriptor (CCCD). Vendor-specific subscription flows are not inferred.
-- The ESP32 firmware, UUIDs, payload encoding, and commands must be supplied by the user/device documentation. This project does not include or assume ESP32 firmware.
+- The app assumes no ESP32 UUIDs, payloads or commands and only offers what the connected peripheral actually exposes. The optional sketch under `esp32/` documents one example contract, but that firmware is yours to flash and is not part of the app.
 - Scanner rows and logs are held in memory for the current app process; they are not persisted.
 
 ## Safety
