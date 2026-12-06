@@ -43,6 +43,7 @@ public class SessionScenarioTest {
     private static final String ADDRESS = "A4:CF:12:34:56:78";
     private static final String SERVICE = "6b1d0000-9a4f-4d1c-8a3e-2f7c5d6e8b01";
     private static final String STATE_CHAR = "6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01";
+    private static final String BATTERY_CHAR = "00002a19-0000-1000-8000-00805f9b34fb";
 
     private TimeZone originalZone;
 
@@ -67,6 +68,22 @@ public class SessionScenarioTest {
 
         assertEquals(golden("subscribed-session.csv"), csv(h));
         assertEquals(golden("subscribed-session.json"), json(h));
+    }
+
+    /** The log text an export carries is the session's own, so a standard UUID exports by name. */
+    @Test
+    public void aStandardCharacteristicExportsItsName() {
+        Harness h = new Harness();
+        h.connectAndDiscover();
+        h.session.subscribe(BATTERY_CHAR, false);
+        h.session.descriptorWrite(BATTERY_CHAR, GattSession.GATT_SUCCESS);
+
+        String csv = csv(h);
+        String json = json(h);
+        String line = "GATT subscribe Battery Level complete: descriptor written";
+
+        assertTrue(csv.contains(line));
+        assertTrue(json.contains(line));
     }
 
     @Test

@@ -253,7 +253,7 @@ public final class GattSession {
                 return;
             }
         }
-        listener.onLog("Ignored unmatched descriptor result for " + ownerCharacteristicUuid + ".");
+        listener.onLog("Ignored unmatched descriptor result for " + shortUuid(ownerCharacteristicUuid) + ".");
     }
 
     /** True while an automatic reconnect is scheduled, or a retried attempt is in flight. */
@@ -615,7 +615,12 @@ public final class GattSession {
         }
     }
 
+    /** A well-known characteristic's name, or a short form of anything else, for log lines. */
     private static String shortUuid(String uuid) {
+        String name = GattNames.characteristicName(uuid);
+        if (name != null) {
+            return name;
+        }
         return uuid == null || uuid.length() <= 8 ? String.valueOf(uuid) : uuid.substring(0, 8);
     }
 }

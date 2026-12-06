@@ -30,6 +30,14 @@ public class GattNamesTest {
     }
 
     @Test
+    public void descriptorsAreNamed() {
+        assertEquals("Client Characteristic Configuration", GattNames.descriptorName(uuid("2902")));
+        assertEquals("Characteristic User Description", GattNames.descriptorName(uuid("2901")));
+        assertEquals("Characteristic Presentation Format", GattNames.descriptorName(uuid("2904")));
+        assertNull(GattNames.descriptorName(uuid("2999")));
+    }
+
+    @Test
     public void unknownUuidsStayUnnamed() {
         assertNull(GattNames.characteristicName(uuid("6b1d0002")));
         assertNull(GattNames.serviceName(uuid("6b1d0000")));

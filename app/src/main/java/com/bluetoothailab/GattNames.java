@@ -18,6 +18,7 @@ public final class GattNames {
     private static final String BASE = "-0000-1000-8000-00805f9b34fb";
     private static final Map<String, String> CHARACTERISTICS = new HashMap<>();
     private static final Map<String, String> SERVICES = new HashMap<>();
+    private static final Map<String, String> DESCRIPTORS = new HashMap<>();
 
     static {
         CHARACTERISTICS.put("2a00", "Device Name");
@@ -92,6 +93,14 @@ public final class GattNames {
         SERVICES.put("181c", "User Data");
         SERVICES.put("181d", "Weight Scale");
         SERVICES.put("181f", "Continuous Glucose Monitoring");
+
+        DESCRIPTORS.put("2900", "Extended Properties");
+        DESCRIPTORS.put("2901", "Characteristic User Description");
+        DESCRIPTORS.put("2902", "Client Characteristic Configuration");
+        DESCRIPTORS.put("2903", "Server Characteristic Configuration");
+        DESCRIPTORS.put("2904", "Characteristic Presentation Format");
+        DESCRIPTORS.put("2905", "Characteristic Aggregate Format");
+        DESCRIPTORS.put("2908", "Report Reference");
     }
 
     private GattNames() {
@@ -122,6 +131,12 @@ public final class GattNames {
     public static String serviceName(String uuid) {
         String key = key(uuid);
         return key == null ? null : SERVICES.get(key);
+    }
+
+    /** The standard descriptor name, or null when the UUID is not one of the curated ones. */
+    public static String descriptorName(String uuid) {
+        String key = key(uuid);
+        return key == null ? null : DESCRIPTORS.get(key);
     }
 
     private static String key(String uuid) {

@@ -17,6 +17,7 @@ public class GattSessionTest {
     private static final long TIMEOUT_MS = 8000;
     private static final long CONNECT_TIMEOUT_MS = 15000;
     private static final String CHAR_A = "6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01";
+    private static final String BATTERY_CHAR = "00002a19-0000-1000-8000-00805f9b34fb";
     private static final String CHAR_B = "00002a00-0000-1000-8000-00805f9b34fb";
 
     private final FakeScheduler scheduler = new FakeScheduler();
@@ -358,7 +359,7 @@ public class GattSessionTest {
 
         assertTrue(session.writeCharacteristic(CHAR_B, new byte[] {1, 2}, true));
 
-        assertTrue(listener.messages.get(0).startsWith("write 00002a00 failed: write rejected"));
+        assertTrue(listener.messages.get(0).startsWith("write Device Name failed: write rejected"));
         assertEquals(Arrays.asList("writeCharacteristic " + CHAR_B + " 2 bytes no-response"), transport.calls);
     }
 
@@ -437,12 +438,21 @@ public class GattSessionTest {
     }
 
     @Test
+    public void logLinesNameStandardCharacteristics() {
+        connectAndDiscover();
+
+        session.descriptorWrite(BATTERY_CHAR, GattSession.GATT_SUCCESS);
+
+        assertTrue(listener.logs.contains("Ignored unmatched descriptor result for Battery Level."));
+    }
+
+    @Test
     public void descriptorResultWithoutAPendingSubscriptionIsIgnored() {
         connectAndDiscover();
 
         session.descriptorWrite(CHAR_A, GattSession.GATT_SUCCESS);
 
-        assertTrue(listener.logs.contains("Ignored unmatched descriptor result for " + CHAR_A + "."));
+        assertTrue(listener.logs.contains("Ignored unmatched descriptor result for 6b1d0002."));
     }
 
     @Test
