@@ -47,6 +47,9 @@ public class UiRenderTest {
         renderPage(activity, "Settings", "06-settings");
         renderPage(activity, "AI Assistant", "07-assistant");
         renderPage(activity, "Classic Scanner", "10-classic");
+        addFakeBleDevice(activity, "A4:CF:12:34:56:78", "BtAILab Buds", -54, "0000180f-0000-1000-8000-00805f9b34fb, 0000110b-0000-1000-8000-00805f9b34fb");
+        addFakeBleDevice(activity, "7C:2A:31:0B:9E:41", "(name not advertised)", -88, "0000fe9f-0000-1000-8000-00805f9b34fb");
+        renderPage(activity, "BLE Scanner", "12-scanner-rows");
         renderPage(activity, "ESP32 Controller", "11-esp32");
     }
 
@@ -71,6 +74,21 @@ public class UiRenderTest {
         selected.set(activity, row);
     }
 
+
+    /** Puts synthetic scan rows into the session so the result list can be rendered. */
+    private void addFakeBleDevice(MainActivity activity, String address, String name, int rssi, String services) throws Exception {
+        android.bluetooth.BluetoothAdapter adapter = android.bluetooth.BluetoothAdapter.getDefaultAdapter();
+        android.bluetooth.BluetoothDevice device = adapter.getRemoteDevice(address);
+        Class<?> rowClass = Class.forName("com.bluetoothailab.MainActivity$DeviceRow");
+        java.lang.reflect.Constructor<?> constructor = rowClass.getDeclaredConstructors()[0];
+        constructor.setAccessible(true);
+        Object row = constructor.newInstance(device, name, rssi, "BLE", services);
+        java.lang.reflect.Field devices = MainActivity.class.getDeclaredField("bleDevices");
+        devices.setAccessible(true);
+        @SuppressWarnings("unchecked")
+        java.util.Map<String, Object> map = (java.util.Map<String, Object>) devices.get(activity);
+        map.put(address, row);
+    }
 
     private void render(MainActivity activity, String name) throws Exception {
         View root = activity.getWindow().getDecorView();

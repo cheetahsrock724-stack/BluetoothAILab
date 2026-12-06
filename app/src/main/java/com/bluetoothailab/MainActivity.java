@@ -387,7 +387,29 @@ public class MainActivity extends Activity {
     private void acceptBle(ScanResult r){try{BluetoothDevice dev=r.getDevice();String name=r.getScanRecord()!=null?r.getScanRecord().getDeviceName():null;if(name==null||name.trim().isEmpty())name=dev.getName();String uuids="";if(r.getScanRecord()!=null&&r.getScanRecord().getServiceUuids()!=null){List<String> a=new ArrayList<>();for(android.os.ParcelUuid u:r.getScanRecord().getServiceUuids())a.add(u.toString());uuids=join(a,", ");}String adv="";List<String> advLines=AdvData.parse(r.getScanRecord()==null?null:r.getScanRecord().getBytes()).describe();if(!advLines.isEmpty())adv=join(advLines,"\n");if(android.os.Build.VERSION.SDK_INT>=26)adv=(adv.isEmpty()?"":"\n")+"connectable: "+(r.isConnectable()?"yes":"no");String key=dev.getAddress();DeviceRow row=bleDevices.get(key);if(row==null){row=new DeviceRow(dev,name==null?"(name not advertised)":name,r.getRssi(),"BLE",uuids);bleDevices.put(key,row);log("BLE observed: "+row.name+" · "+key);}else{if(name!=null&&!name.isEmpty())row.name=name;row.rssi=r.getRssi();row.seen=System.currentTimeMillis();if(!uuids.isEmpty())row.services=uuids;}row.adv=adv; requestRefresh();}catch(SecurityException e){requestBtPermissions();}}
     private String join(List<String> list,String sep){StringBuilder b=new StringBuilder();for(String s:list){if(b.length()>0)b.append(sep);b.append(s);}return b.toString();}
     private void deviceCard(DeviceRow d,boolean classic){deviceCardInto(body,d,classic);}
-    private void deviceCardInto(LinearLayout host,DeviceRow d,boolean classic){String details="● "+signalLabel(d.rssi)+"  "+d.rssi+" dBm\n"+d.address+"\nBond: "+BondState.label(d.bond)+"\nServices: "+(d.services.isEmpty()?"not present in advertisement":d.services)+(d.adv.isEmpty()?"":"\nAdv: "+d.adv.replace("\n","\nAdv: "))+"\nLast seen: "+new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(d.seen))+(classic?"\n"+d.source:"");cardInto(host,d.name,details,()->select(d));}
+    private void deviceCardInto(LinearLayout host,DeviceRow d,boolean classic){
+        LinearLayout c=cardShell(); final String details=deviceDetails(d,classic);
+        c.setOnLongClickListener(v->{copyToClipboard(d.name+"\n"+details);return true;});
+        LinearLayout head=new LinearLayout(this); head.setOrientation(LinearLayout.HORIZONTAL); head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(Ui.label(this,d.name,Ui.TEXT,13,.02f,true),new LinearLayout.LayoutParams(0,-2,1));
+        int tone=d.rssi==0?Ui.MUTED:d.rssi>=-60?Ui.OK:d.rssi>=-80?Ui.ACCENT:Ui.MAGENTA;
+        TextView signal=Ui.label(this,d.rssi==0?"NO SIGNAL":signalLabel(d.rssi)+" · "+d.rssi+" dBm",tone,9,.08f,true);
+        signal.setSingleLine(true); signal.setPadding(dp(9),dp(4),dp(9),dp(4)); signal.setBackground(Ui.chip(tone,dp(10))); head.addView(signal);
+        c.addView(head);
+        TextView address=Ui.label(this,d.address,MUTED,12.5f,0f,false); address.setTypeface(Ui.MONO); address.setPadding(0,dp(8),0,0); c.addView(address);
+        LinearLayout meta=new LinearLayout(this); meta.setOrientation(LinearLayout.HORIZONTAL); meta.setGravity(Gravity.CENTER_VERTICAL); meta.setPadding(0,dp(10),0,0);
+        int bondTone=BondState.isBonded(d.bond)?Ui.OK:Ui.MUTED;
+        TextView bond=Ui.label(this,BondState.label(d.bond),bondTone,9,.08f,true); bond.setSingleLine(true); bond.setPadding(dp(8),dp(4),dp(8),dp(4)); bond.setBackground(Ui.chip(bondTone,dp(10))); meta.addView(bond);
+        TextView seen=Ui.label(this,(classic?d.source+" · ":"")+"seen "+new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(d.seen)),Ui.MUTED,10.5f,0f,false);
+        LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(0,-2,1); slp.setMargins(dp(10),0,0,0); meta.addView(seen,slp);
+        c.addView(meta);
+        if(!d.services.isEmpty()){TextView services=Ui.label(this,d.services,MUTED,11,.0f,false); services.setTypeface(Ui.MONO); services.setPadding(0,dp(9),0,0); services.setLineSpacing(dp(2),1f); c.addView(services);}
+        if(!d.adv.isEmpty()){TextView adv=Ui.label(this,d.adv,Ui.MUTED,11,.0f,false); adv.setTypeface(Ui.MONO); adv.setPadding(0,dp(8),0,0); adv.setLineSpacing(dp(3),1f); c.addView(adv);}
+        c.setClickable(true); c.setBackground(Ui.cardTappable(this)); c.setOnClickListener(v->select(d));
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,dp(5),0,dp(5)); host.addView(c,lp);
+    }
+    /** The same information as plain text, for the clipboard and for TalkBack. */
+    private String deviceDetails(DeviceRow d,boolean classic){return (d.rssi==0?"signal not reported":signalLabel(d.rssi)+" · "+d.rssi+" dBm")+"\n"+d.address+"\nBond: "+BondState.label(d.bond)+"\nServices: "+(d.services.isEmpty()?"not present in advertisement":d.services)+(d.adv.isEmpty()?"":"\nAdv: "+d.adv.replace("\n","\nAdv: "))+"\nLast seen: "+new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(d.seen))+(classic?"\n"+d.source:"");}
     private String signalLabel(int r){return r>=-60?"STRONG":r>=-80?"MODERATE":"WEAK";}
     private void classicScreen(){heading("CLASSIC BLUETOOTH");note("Android adapter discovery (not BLE advertisements). Bonded devices are listed separately from newly discovered devices. Classic discovery can take up to about 12 seconds.");
         addEmphasisButton("START CLASSIC DISCOVERY",this::startClassic);addButton("CANCEL DISCOVERY",this::stopClassic);
@@ -421,7 +443,7 @@ public class MainActivity extends Activity {
     private void bondSelected(){if(selected==null)return;if(!ready())return;try{ensureBondReceiver();boolean started=selected.device.createBond();if(started)bondRetry.request(selected.address);else bondRetry.clear();log(started?"Bonding requested for "+selected.address+".":"Bond request refused for "+selected.address+".");toast(started?"Bonding… confirm the pairing prompt.":"Bond request was refused.");showPage("Device Inspector");}catch(SecurityException e){requestBtPermissions();}}
     private void stopClassic(){try{if(adapter!=null&&has(Manifest.permission.BLUETOOTH_CONNECT))adapter.cancelDiscovery();}catch(SecurityException ignored){}toast("Discovery cancelled.");}
     private void inspector(){heading("DEVICE INSPECTOR");if(selected==null){note("Select an observed or paired device from a scanner first. The app never connects automatically.");card("HOW TO START","1 · Scan for BLE or Classic devices.\n2 · Tap a result to select it.\n3 · Play the test tone if it is an earbud or speaker.",null);addEmphasisButton("GO TO BLE SCANNER",()->showPage("BLE Scanner"));addButton("GO TO CLASSIC SCANNER",()->showPage("Classic Scanner"));return;}
-        card(selected.name,"Source: "+selected.source+"\nAddress: "+selected.address+"\nBond: "+BondState.label(selected.bond)+"\nRSSI: "+(selected.rssi==0?"not reported":selected.rssi+" dBm")+"\nLast observed: "+new Date(selected.seen)+"\nAdvertised UUIDs: "+(selected.services.isEmpty()?"none reported":selected.services),null);
+        deviceCardInto(body,selected,!"BLE".equals(selected.source));
         int linkTone=gatt!=null?Ui.OK:Ui.MUTED;
         TextView conn=Ui.label(this,session.status().toUpperCase(Locale.US),linkTone,10,.08f,true);conn.setSingleLine(true);conn.setPadding(dp(12),dp(7),dp(12),dp(7));conn.setBackground(Ui.chip(linkTone,dp(20)));
         LinearLayout.LayoutParams connLp=new LinearLayout.LayoutParams(-2,-2);connLp.setMargins(0,dp(8),0,dp(8));body.addView(conn,connLp);

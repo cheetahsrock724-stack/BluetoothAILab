@@ -61,10 +61,12 @@ final class AudioOut {
         new Thread(new Runnable() {
             @Override
             public void run() {
+                String volume = manager != null && manager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+                        ? " · media volume is 0" : "";
                 AudioDeviceInfo a2dp = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, target);
                 AudioDeviceInfo played = a2dp == null ? null : playOn(a2dp, AudioAttributes.USAGE_MEDIA);
                 if (isHeadset(played)) {
-                    listener.onRoute(route(played));
+                    listener.onRoute(route(played) + volume);
                     return;
                 }
                 AudioDeviceInfo sco = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, target);
@@ -72,7 +74,7 @@ final class AudioOut {
                     AudioDeviceInfo scoPlayed = playOn(null, AudioAttributes.USAGE_VOICE_COMMUNICATION);
                     stopSco(manager);
                     if (isHeadset(scoPlayed)) {
-                        listener.onRoute(route(scoPlayed));
+                        listener.onRoute(route(scoPlayed) + volume);
                         return;
                     }
                     if (played == null) {
@@ -87,11 +89,7 @@ final class AudioOut {
                 if (target != null) {
                     where = where + " · no Bluetooth audio route to this device";
                 }
-                int volume = manager == null ? 1 : manager.getStreamVolume(AudioManager.STREAM_MUSIC);
-                if (volume == 0) {
-                    where = where + " · media volume is 0";
-                }
-                listener.onRoute(where);
+                listener.onRoute(where + volume);
             }
         }, "test-tone").start();
     }
