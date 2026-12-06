@@ -1,0 +1,39 @@
+name: ESP32 sketch
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main" ]
+  pull_request:
+    branches: [ "main" ]
+
+permissions:
+  contents: read
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Install arduino-cli
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Point arduino-cli at the ESP32 board index
+        run: |
+          arduino-cli config init --overwrite
+          arduino-cli config set board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+
+      # Deliberately installs the current core release and caches nothing, so a
+      # core update that breaks the sketch fails this job instead of passing on
+      # a stale cached core.
+      - name: Install the latest ESP32 core
+        run: |
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32
+          arduino-cli core list
+
+      - name: Compile esp32/BluetoothAILabEsp32
+        run: arduino-cli compile --fqbn esp32:esp32:esp32 --warnings all esp32/BluetoothAILabEsp32
