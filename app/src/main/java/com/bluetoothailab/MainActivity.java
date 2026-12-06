@@ -89,6 +89,7 @@ public class MainActivity extends Activity {
     private int hackReadable, hackReads, hackReadTarget;
     private final HackReport hackReport = new HackReport();
     private final Map<String, TextView> panelValues = new LinkedHashMap<>();
+    private final Map<String, String> panelLastValues = new LinkedHashMap<>();
     private BluetoothGatt ignoredGatt;
     private final NotificationLog notifications = new NotificationLog();
     private final List<SessionSnapshot.Subscription> rearmSubscriptions = new ArrayList<>();
@@ -137,7 +138,7 @@ public class MainActivity extends Activity {
             @Override public void cancel(Runnable task) { handler.removeCallbacks(task); }
         }, new GattSession.Listener() {
             @Override public void onLog(String message) { log("GATT " + message); }
-            @Override public void onStateChanged() { if ("Device Inspector".equals(page) || "ESP32 Controller".equals(page)) showPage(page); }
+            @Override public void onStateChanged() { if ("Device Inspector".equals(page) || "ESP32 Controller".equals(page) || "Device Panel".equals(page)) showPage(page); }
             @Override public void onMessage(String message) { toast(message); }
             @Override public void onNotification(String characteristicUuid, byte[] value, boolean indication) { notifications.add(System.currentTimeMillis(), characteristicUuid, value, indication); notificationArrived(); }
             @Override public void onConnectRequested() { startConnection(); }
@@ -351,7 +352,7 @@ public class MainActivity extends Activity {
         if(gatt==null)note("GATT services appear only after a user-initiated connection to a connectable BLE peripheral. Classic profiles are not GATT.");
     }
     private void connectSelected(){if(selected==null)return;if(!ready())return;try{if(adapter.isDiscovering())adapter.cancelDiscovery();ensureBondReceiver();cacheRefreshes=0;connectTarget=selected;log("User initiated GATT connection to "+connectTarget.address);session.connect();showPage("Device Inspector");}catch(SecurityException e){requestBtPermissions();}}
-    private void select(DeviceRow d){if(session.isRetrying()&&(connectTarget==null||!connectTarget.address.equals(d.address)))session.stopRetrying("device selection changed");if(selected!=null&&!selected.address.equals(d.address))hackReport.clear();selected=d;showPage("Device Inspector");}
+    private void select(DeviceRow d){if(session.isRetrying()&&(connectTarget==null||!connectTarget.address.equals(d.address)))session.stopRetrying("device selection changed");if(selected!=null&&!selected.address.equals(d.address)){hackReport.clear();panelLastValues.clear();}selected=d;showPage("Device Inspector");}
     private void startConnection(){if(connectTarget==null){session.connectionAttemptFailed();return;}try{gatt=connectTarget.device.connectGatt(this,false,gattCallback, BluetoothDevice.TRANSPORT_LE);transport.setGatt(gatt);if(gatt==null){toast("Connect request was refused.");session.connectionAttemptFailed();}}catch(SecurityException e){requestBtPermissions();session.connectionAttemptFailed();}catch(Exception e){toast("Connect failed: "+e.getMessage());session.connectionAttemptFailed();}}
     private final BluetoothGattCallback gattCallback=new BluetoothGattCallback(){
         @Override public void onConnectionStateChange(BluetoothGatt g,int statusCode,int newState){runOnUiThread(()->{if(g==ignoredGatt){log("Ignored the close of the link replaced for a cache refresh.");return;}boolean up=statusCode==BluetoothGatt.GATT_SUCCESS&&newState==BluetoothProfile.STATE_CONNECTED;if(!up){closeGatt(g);hackArmed=false;hackRunActive=false;log("GATT connection failure: "+GattFailures.explain(statusCode));}session.connectionStateChanged(statusCode,up);});}
@@ -409,20 +410,23 @@ public class MainActivity extends Activity {
         shell.addView(text(control.label(),15,0xffe8f7fb,true));
         TextView detail=text(control.subtitle()+"\n"+c.getUuid().toString(),12,MUTED,false);
         detail.setPadding(0,dp(4),0,0);shell.addView(detail);
-        TextView value=text(getString(R.string.panel_value_pending),13,CYAN,false);value.setPadding(0,dp(6),0,0);shell.addView(value);
+        String lastValue=panelLastValues.get(control.characteristicUuid);
+        TextView value=text(lastValue!=null?lastValue:getString(R.string.panel_value_pending),13,CYAN,false);value.setPadding(0,dp(6),0,0);shell.addView(value);
         panelValues.put(control.characteristicUuid,value);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));body.addView(shell,lp);
         if(control.canRead())addButton("READ "+control.label(),()->readChar(c));
         if(control.canWrite())addButton("WRITE "+control.label()+"…",()->promptWrite(c));
-        if(control.canSubscribe())addButton((session.isSubscribed(control.characteristicUuid)?"DISABLE":"ENABLE")+" NOTIFICATIONS "+control.label(),()->toggleNotify(c));
+        if(control.canSubscribe())addButton(DevicePanel.toggleLabel(control,session.isSubscribed(control.characteristicUuid)),()->toggleNotify(c));
     }
     /** Keeps the panel's own value line current while it is open; null means the read failed. */
     private void updatePanelValue(String characteristicUuid,byte[] value){
         TextView label=panelValues.get(characteristicUuid);
         if(label==null)return;
-        if(value==null){label.setText(R.string.panel_value_failed);return;}
-        String asText=NotificationLog.text(value);
-        label.setText(getString(R.string.panel_value,asText!=null?asText:hex(value),value.length));
+        String shown;
+        if(value==null){shown=getString(R.string.panel_value_failed);}
+        else{String asText=NotificationLog.text(value);shown=getString(R.string.panel_value,asText!=null?asText:hex(value),value.length);}
+        panelLastValues.put(characteristicUuid,shown);
+        label.setText(shown);
     }
     private void controller(){heading("ESP32 CONTROLLER");note("Connect to your own ESP32 using Device Inspector first. No UUIDs, payloads, or commands are assumed. Configure values only from your device's documentation.");if(selected!=null)card("CURRENT SELECTION",selected.name+" · "+selected.address+"\n"+session.status(),null);else note("No device selected.");
         addButton("CHOOSE / INSPECT ESP32",()->showPage("BLE Scanner"));

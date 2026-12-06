@@ -88,6 +88,11 @@ public final class DevicePanel {
         return new Control(characteristicUuid, properties);
     }
 
+    /** The notification button's label for a row, so a rebuild cannot leave it stale. */
+    public static String toggleLabel(Control control, boolean subscribed) {
+        return (subscribed ? "DISABLE" : "ENABLE") + " NOTIFICATIONS " + control.label();
+    }
+
     /** Keeps only the rows that offer something, preserving the device's own order. */
     public static List<Control> actionable(List<Control> controls) {
         List<Control> kept = new ArrayList<>();

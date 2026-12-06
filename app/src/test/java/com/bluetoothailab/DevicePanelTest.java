@@ -56,6 +56,14 @@ public class DevicePanelTest {
     }
 
     @Test
+    public void theNotificationButtonFollowsTheSubscriptionState() {
+        DevicePanel.Control control = DevicePanel.control(UUID, DevicePanel.PROPERTY_NOTIFY);
+
+        assertEquals("ENABLE NOTIFICATIONS 6b1d0002", DevicePanel.toggleLabel(control, false));
+        assertEquals("DISABLE NOTIFICATIONS 6b1d0002", DevicePanel.toggleLabel(control, true));
+    }
+
+    @Test
     public void onlyActionableControlsAreKeptInTheDevicesOrder() {
         DevicePanel.Control first = DevicePanel.control("aaaaaaaa-1", DevicePanel.PROPERTY_READ);
         DevicePanel.Control empty = DevicePanel.control("bbbbbbbb-2", 0);
