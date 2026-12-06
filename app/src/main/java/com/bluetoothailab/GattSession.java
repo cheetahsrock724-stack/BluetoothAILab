@@ -615,12 +615,12 @@ public final class GattSession {
         }
     }
 
-    /** A well-known characteristic's name, or a short form of anything else, for log lines. */
+    /**
+     * A well-known characteristic's name, or the same short form the rest of the app shows, for log
+     * lines: 2a5f rather than 00002a5f, and 6b1d0002 for a vendor UUID.
+     */
     private static String shortUuid(String uuid) {
         String name = GattNames.characteristicName(uuid);
-        if (name != null) {
-            return name;
-        }
-        return uuid == null || uuid.length() <= 8 ? String.valueOf(uuid) : uuid.substring(0, 8);
+        return name != null ? name : GattNames.shortForm(uuid);
     }
 }
