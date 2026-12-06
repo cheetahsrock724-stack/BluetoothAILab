@@ -405,7 +405,6 @@ public class MainActivity extends Activity {
         addButton("BUILD DEVICE PANEL",()->showPage("Device Panel"));
         if("BLE".equals(selected.source))addButton(gatt==null?"CONNECT AND DISCOVER GATT":"DISCONNECT",()->{if(gatt==null)connectSelected();else disconnectGatt();});
         if(gatt!=null)addButton("READ DEVICE INFO",this::deviceInfo);
-        playToneButton();
         if(!infoValues.isEmpty())card("DEVICE FINGERPRINT",DeviceInfo.card(selected.name,selected.address,infoValues),null);else note("This selection came from Classic discovery or the bonded-device list. GATT connection is offered only for devices observed in the BLE scanner.");
         if(gatt!=null&&connectTarget!=null&&selected!=null&&!selected.address.equals(connectTarget.address))note("GATT is connected to "+connectTarget.name+" · "+connectTarget.address+"; the services below belong to that device, not to the new selection.");
         if(gatt!=null&&gatt.getServices()!=null){for(BluetoothGattService s:gatt.getServices()){heading(GattNames.serviceHeading(s.getUuid().toString()));for(BluetoothGattCharacteristic c:s.getCharacteristics())characteristicCard(s,c);}}

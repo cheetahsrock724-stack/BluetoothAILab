@@ -14,8 +14,9 @@ import android.os.Build;
  *
  * <p>Android owns audio routing, so this asks for the two routes a Bluetooth headset can offer: the
  * A2DP media output first, then call audio (SCO), which is the only route some earbuds expose to an
- * app. Each attempt reports the route it actually used, so the screen never claims a GATT-only
- * peripheral heard anything. All work happens on a background thread; the listener is called once.
+ * app. It then asks Android which output the sound was actually routed to and reports that, so the
+ * screen never claims earbuds heard the tone when it came out of the phone's speaker. All work
+ * happens on a background thread; the listener is called once.
  */
 final class AudioOut {
 
@@ -41,23 +42,41 @@ final class AudioOut {
             @Override
             public void run() {
                 AudioDeviceInfo a2dp = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, target);
-                if (a2dp != null && playOn(a2dp, AudioAttributes.USAGE_MEDIA)) {
-                    listener.onRoute(nameOf(manager, a2dp) + " · A2DP");
+                AudioDeviceInfo played = a2dp == null ? null : playOn(a2dp, AudioAttributes.USAGE_MEDIA);
+                if (isHeadset(played)) {
+                    listener.onRoute(route(played));
                     return;
                 }
                 AudioDeviceInfo sco = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, target);
                 if (sco != null && startSco(manager, sco)) {
-                    boolean played = playOn(null, AudioAttributes.USAGE_VOICE_COMMUNICATION);
+                    AudioDeviceInfo scoPlayed = playOn(null, AudioAttributes.USAGE_VOICE_COMMUNICATION);
                     stopSco(manager);
-                    listener.onRoute(played ? nameOf(manager, sco) + " · call audio (SCO)"
-                            : "this phone's speaker · SCO route failed");
-                    return;
+                    if (isHeadset(scoPlayed)) {
+                        listener.onRoute(route(scoPlayed));
+                        return;
+                    }
+                    if (played == null) {
+                        played = scoPlayed;
+                    }
                 }
-                playOn(null, AudioAttributes.USAGE_MEDIA);
-                listener.onRoute(target == null ? "this phone's speaker"
-                        : "this phone's speaker · no A2DP or call route to this device");
+                if (played == null) {
+                    played = playOn(null, AudioAttributes.USAGE_MEDIA);
+                }
+                String where = played == null ? AudioRoute.kind(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+                        : route(played);
+                listener.onRoute(target == null ? where
+                        : where + " · no Bluetooth audio route to this device");
             }
         }, "test-tone").start();
+    }
+
+    private boolean isHeadset(AudioDeviceInfo device) {
+        return device != null && AudioRoute.isHeadset(device.getType());
+    }
+
+    private String route(AudioDeviceInfo device) {
+        CharSequence name = device.getProductName();
+        return AudioRoute.label(device.getType(), name == null ? null : name.toString());
     }
 
     private AudioDeviceInfo output(AudioManager manager, int type, String address) {
@@ -82,11 +101,6 @@ final class AudioOut {
         } catch (SecurityException ignored) {
         }
         return anyOfType;
-    }
-
-    private String nameOf(AudioManager manager, AudioDeviceInfo device) {
-        CharSequence name = device.getProductName();
-        return name == null || name.length() == 0 ? "Bluetooth audio route" : name.toString();
     }
 
     /** Switches call audio to the headset, which is how earbuds that expose no A2DP route still sound. */
@@ -122,7 +136,12 @@ final class AudioOut {
         }
     }
 
-    private boolean playOn(AudioDeviceInfo preferred, int usage) {
+    /**
+     * Plays the jingle and returns the output Android says it went to, or null when playback could
+     * not start. {@code getRoutedDevice} only exists from Android 7, so an older platform reports
+     * the route it asked for instead of claiming a verified one.
+     */
+    private AudioDeviceInfo playOn(AudioDeviceInfo preferred, int usage) {
         short[] samples = TonePlayer.render();
         AudioTrack track = null;
         try {
@@ -145,12 +164,15 @@ final class AudioOut {
             track.write(samples, 0, samples.length);
             track.play();
             Thread.sleep(TonePlayer.durationMs() + 250);
-            return true;
+            if (Build.VERSION.SDK_INT >= 24) {
+                return track.getRoutedDevice();
+            }
+            return preferred;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return false;
+            return null;
         } catch (RuntimeException e) {
-            return false;
+            return null;
         } finally {
             if (track != null) {
                 try {
