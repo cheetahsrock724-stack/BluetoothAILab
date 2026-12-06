@@ -83,7 +83,8 @@ public class MainActivity extends Activity {
     private DeviceRow connectTarget;
     private final NotificationLog notifications = new NotificationLog();
     private LinearLayout bleListHost;
-    private TextView latestDetails;
+    private TextView latestDetails, notificationSummary;
+    private LinearLayout notificationList;
     private boolean refreshPending;
     private final Runnable refreshRunnable = new Runnable() {
         @Override public void run() {
@@ -132,7 +133,7 @@ public class MainActivity extends Activity {
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return t;}
     private void showPage(String p) {
-        page=p; bleListHost=null; latestDetails=null; body.removeAllViews();
+        page=p; bleListHost=null; latestDetails=null; notificationSummary=null; notificationList=null; body.removeAllViews();
         sectionNav();
         if(p.equals("Dashboard")) dashboard(); else if(p.equals("BLE Scanner")) bleScreen(); else if(p.equals("Classic Scanner")) classicScreen(); else if(p.equals("Device Inspector")) inspector(); else if(p.equals("ESP32 Controller")) controller(); else if(p.equals("AI Assistant")) assistant(); else if(p.equals("Activity Log")) logs(); else settings();
         status.setText(scanning?getString(R.string.status_scanning,page.toUpperCase(Locale.US)):getString(R.string.status_connection,session.status().toUpperCase(Locale.US),page.toUpperCase(Locale.US)));
@@ -244,7 +245,9 @@ public class MainActivity extends Activity {
     private void writeValue(BluetoothGattCharacteristic c,byte[] val){int p=c.getProperties();boolean withoutResponse=(p&BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0&&(p&BluetoothGattCharacteristic.PROPERTY_WRITE)==0;if(session.writeCharacteristic(c.getUuid().toString(),val,withoutResponse))log("GATT write sent to "+c.getUuid()+": "+hex(val));}
     private String toggleLabel(BluetoothGattCharacteristic c){return (session.isSubscribed(c.getUuid().toString())?"DISABLE":"ENABLE")+" NOTIFICATIONS "+shortUuid(c.getUuid());}
     private void toggleNotify(BluetoothGattCharacteristic c){String uuid=c.getUuid().toString();if(session.isSubscribed(uuid)){session.unsubscribe(uuid);return;}session.subscribe(uuid,(c.getProperties()&BluetoothGattCharacteristic.PROPERTY_NOTIFY)==0);}
-    private void notificationSection(){heading("NOTIFICATIONS");int count=notifications.size();noteInto(body,count==0?getString(R.string.notification_empty):getResources().getQuantityString(R.plurals.notification_summary,count,count,NOTIFICATION_ROWS_SHOWN,NotificationLog.MAX_ENTRIES));latestCard();List<NotificationLog.Entry> list=notifications.entries();for(int i=list.size()-1;i>=0&&i>=list.size()-NOTIFICATION_ROWS_SHOWN;i--)card(notificationHeading(list.get(i)),notificationDetails(list.get(i)),null);}
+    private void notificationSection(){heading("NOTIFICATIONS");notificationSummary=noteInto(body,"");latestCard();addButton("REFRESH NOTIFICATIONS",this::renderNotificationList);notificationList=new LinearLayout(this);notificationList.setOrientation(LinearLayout.VERTICAL);body.addView(notificationList);renderNotificationList();}
+    /** Re-snapshots the history and count in place, so values received while this page was open appear without leaving it. */
+    private void renderNotificationList(){int count=notifications.size();notificationSummary.setText(count==0?getString(R.string.notification_empty):getResources().getQuantityString(R.plurals.notification_summary,count,count,NOTIFICATION_ROWS_SHOWN,NotificationLog.MAX_ENTRIES));notificationList.removeAllViews();List<NotificationLog.Entry> list=notifications.entries();for(int i=list.size()-1;i>=0&&i>=list.size()-NOTIFICATION_ROWS_SHOWN;i--)cardInto(notificationList,notificationHeading(list.get(i)),notificationDetails(list.get(i)),null);}
     /** The only live part of the section: four fixed lines rewritten in place, so nothing below it moves. */
     private void latestCard(){LinearLayout c=cardShell();c.addView(text(getString(R.string.notification_latest),15,0xffe8f7fb,true));latestDetails=text(getString(R.string.notification_waiting),12,MUTED,false);latestDetails.setPadding(0,dp(5),0,0);latestDetails.setMinLines(4);latestDetails.setMaxLines(4);latestDetails.setEllipsize(TextUtils.TruncateAt.END);c.addView(latestDetails);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));body.addView(c,lp);}
     private void notificationArrived(){if(latestDetails==null)return;NotificationLog.Entry e=notifications.latest();latestDetails.setText(e==null?getString(R.string.notification_waiting):notificationHeading(e)+"\n"+notificationDetails(e));}
