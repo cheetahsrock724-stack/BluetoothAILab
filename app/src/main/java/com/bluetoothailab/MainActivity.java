@@ -140,12 +140,14 @@ public class MainActivity extends Activity {
         View mark=new View(this); mark.setBackground(Ui.rounded(Ui.ACCENT,dp(3),0,0)); LinearLayout.LayoutParams mlp=new LinearLayout.LayoutParams(dp(4),dp(23)); mlp.setMargins(0,0,dp(11),0); brandRow.addView(mark,mlp);
         TextView brand=Ui.label(this,"BLUETOOTH / AI LAB",Ui.TEXT,19,.06f,true); brandRow.addView(brand);
         header.addView(brandRow);
-        TextView sub=Ui.label(this,"PASSIVE INSPECTION · LOCAL ONLY",Ui.MUTED,10,.10f,true); sub.setSingleLine(true); sub.setPadding(dp(15),dp(7),0,0); header.addView(sub,new LinearLayout.LayoutParams(-1,-2));
-        LinearLayout statusRow=new LinearLayout(this); statusRow.setOrientation(LinearLayout.HORIZONTAL); statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        TextView sub=Ui.label(this,"PASSIVE INSPECTION · LOCAL ONLY",Ui.MUTED,10,.10f,true); sub.setSingleLine(false); sub.setMaxLines(2); sub.setPadding(dp(15),dp(7),0,0); header.addView(sub,new LinearLayout.LayoutParams(-1,-2));
+        // The stamp gets its own line under the status chip: at a large font the two together
+        // could not share one row, and they already only just fit at 1.3.
+        LinearLayout statusRow=new LinearLayout(this); statusRow.setOrientation(LinearLayout.VERTICAL);
         status=Ui.label(this,"●  READY",Ui.MUTED,10,.06f,true); status.setSingleLine(true); status.setPadding(dp(12),dp(7),dp(12),dp(7)); status.setBackground(Ui.chip(Ui.MUTED,dp(20)));
         statusRow.addView(status,new LinearLayout.LayoutParams(-2,-2));
-        statusRow.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
-        TextView build=Ui.label(this,buildStamp(),Ui.MUTED,10,.04f,true); build.setGravity(Gravity.END); build.setSingleLine(true); statusRow.addView(build,new LinearLayout.LayoutParams(-2,-2));
+        TextView build=Ui.label(this,buildStamp(),Ui.MUTED,10,.04f,true); build.setGravity(Gravity.END); build.setSingleLine(true);
+        LinearLayout.LayoutParams blp=new LinearLayout.LayoutParams(-1,-2); blp.setMargins(0,dp(8),0,0); statusRow.addView(build,blp);
         LinearLayout.LayoutParams srp=new LinearLayout.LayoutParams(-1,-2); srp.setMargins(dp(15),dp(14),0,0); header.addView(statusRow,srp);
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
         View hair=new View(this); hair.setBackgroundColor(Ui.STROKE); root.addView(hair,new LinearLayout.LayoutParams(-1,Math.max(1,dp(1))));
@@ -280,30 +282,44 @@ public class MainActivity extends Activity {
             entry.getKey().setBackground(on?Ui.rounded(Ui.ACCENT,dp(18),0,0):Ui.button(this));
         }
     }
+    /** At 1.5x text and above no three-across grid can hold a screen name, so the nav scrolls. */
+    private boolean largeText(){return getResources().getConfiguration().fontScale>=1.5f;}
     /**
      * Three chip rows of three, built once; a page change only restyles them. Three across keeps a
      * full screen name on one line at 360dp width and 1.3 font scale, and every chip is 48dp tall
-     * so it stays inside Android's minimum touch target.
+     * so it stays inside Android's minimum touch target. At 1.5x and above the grid becomes one
+     * horizontally scrollable row, each chip sized to its label, so nothing shrinks or clips.
      */
     private void buildNav(){
         navInner.removeAllViews();
         String[][] rows={{"DASHBOARD","Dashboard"},{"BLE SCANNER","BLE Scanner"},{"CLASSIC","Classic Scanner"}};
         String[][] rows2={{"INSPECTOR","Device Inspector"},{"PANEL","Device Panel"},{"ESP32","ESP32 Controller"}};
         String[][] rows3={{"ASSISTANT","AI Assistant"},{"LOG","Activity Log"},{"SETTINGS","Settings"}};
-        navInner.addView(navRow(rows),new LinearLayout.LayoutParams(-1,-2));
-        navInner.addView(navRow(rows2),new LinearLayout.LayoutParams(-1,-2));
-        navInner.addView(navRow(rows3),new LinearLayout.LayoutParams(-1,-2));
+        if(largeText()){
+            String[][] all=new String[9][];
+            System.arraycopy(rows,0,all,0,3);System.arraycopy(rows2,0,all,3,3);System.arraycopy(rows3,0,all,6,3);
+            android.widget.HorizontalScrollView sc=new android.widget.HorizontalScrollView(this);
+            sc.setHorizontalScrollBarEnabled(false);
+            sc.addView(navRow(all,false),new android.widget.FrameLayout.LayoutParams(-2,-2));
+            navInner.addView(sc,new LinearLayout.LayoutParams(-1,-2));
+            return;
+        }
+        navInner.addView(navRow(rows,true),new LinearLayout.LayoutParams(-1,-2));
+        navInner.addView(navRow(rows2,true),new LinearLayout.LayoutParams(-1,-2));
+        navInner.addView(navRow(rows3,true),new LinearLayout.LayoutParams(-1,-2));
     }
-    private LinearLayout navRow(String[][] items){
+    private LinearLayout navRow(String[][] items,boolean stretch){
         LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
         for(String[] item:items){
             Button chip=new Button(this); chip.setText(item[0]); chip.setAllCaps(false); chip.setSingleLine(true);
             chip.setTextSize(11f); chip.setLetterSpacing(.03f); chip.setTypeface(Ui.TITLE); chip.setGravity(Gravity.CENTER);
             chip.setStateListAnimator(null);
-            chip.setMinHeight(0); chip.setMinimumHeight(0); chip.setMinWidth(0); chip.setMinimumWidth(0); chip.setPadding(dp(2),0,dp(2),0);
+            chip.setMinHeight(0); chip.setMinimumHeight(0); chip.setMinWidth(0); chip.setMinimumWidth(0);
+            chip.setPadding(stretch?dp(2):dp(14),0,stretch?dp(2):dp(14),0);
             chip.setOnClickListener(v->showPage(item[1]));
             navChips.put(chip,item[1]);
-            LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1); lp.setMargins(dp(2),0,dp(2),dp(5)); row.addView(chip,lp);
+            LinearLayout.LayoutParams lp=stretch?new LinearLayout.LayoutParams(0,dp(48),1):new LinearLayout.LayoutParams(-2,dp(48));
+            lp.setMargins(dp(2),0,dp(2),dp(5)); row.addView(chip,lp);
         }
         return row;
     }
@@ -661,7 +677,7 @@ public class MainActivity extends Activity {
         LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
         TextView time=Ui.label(this,LogLine.time(entry),Ui.ACCENT,10f,0f,false); time.setTypeface(Ui.MONO); time.setSingleLine(true); time.setPadding(dp(2),dp(4),dp(8),dp(4));
         TextView text=Ui.label(this,LogLine.body(entry),MUTED,12.5f,0f,false); text.setText(Ui.mono(LogLine.body(entry))); text.setLineSpacing(dp(3),1f); text.setPadding(0,dp(4),dp(2),dp(4));
-        row.addView(time,new LinearLayout.LayoutParams(dp(74),-2));
+        row.addView(time,new LinearLayout.LayoutParams(-2,-2));
         row.addView(text,new LinearLayout.LayoutParams(0,-2,1));
         body.addView(row);
     }

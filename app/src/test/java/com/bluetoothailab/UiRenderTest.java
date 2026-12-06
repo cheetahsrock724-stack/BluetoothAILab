@@ -157,40 +157,117 @@ public class UiRenderTest {
         renderPage(activity, "BLE Scanner", "15-small-scanner-rows", w, h);
         assertCardChipsAreReadable(activity, "bleListHost", 4);
         assertChipsAreReadableAndTappable(activity);
-        // Every screen, including the header and build stamp, must keep all of its text legible.
-        String[] pages = {"Dashboard", "BLE Scanner", "Classic Scanner", "Device Inspector",
-                "Device Panel", "ESP32 Controller", "AI Assistant", "Activity Log", "Settings"};
-        for (String page : pages) {
-            openPage(activity, page);
-            layout(activity, w, h);
-            assertNoSmallText(activity, page);
-        }
+        assertFalse("the 1.3 nav should stay a three-row grid", navScrolls(activity));
+        sweepAllPages(activity, w, h, "1.3");
     }
 
     /**
-     * No text in the window may be under 10sp, and a single-line label must fit its own width, so
-     * large font scaling cannot shrink the build stamp, micro-labels or a button caption.
+     * The same phone at double the normal font size. Anything that wrapped, clipped or shrank at
+     * 1.3 is measured again here, where there is half as much room per label.
      */
-    private void assertNoSmallText(MainActivity activity, String page) {
-        java.util.List<android.widget.TextView> texts = new java.util.ArrayList<>();
-        collectTexts(activity.getWindow().getDecorView(), texts);
-        assertFalse("no text laid out on " + page, texts.isEmpty());
-        float minPx = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 10f,
-                activity.getResources().getDisplayMetrics());
-        for (android.widget.TextView view : texts) {
-            String text = view.getText().toString();
-            assertTrue(page + ": \"" + text + "\" is " + view.getTextSize() + "px, below 10sp",
-                    view.getTextSize() + 0.5f >= minPx);
-            if (view.getMaxLines() != 1) {
-                continue;
+    @Test
+    @Config(qualifiers = "w360dp-h740dp-xxhdpi", fontScale = 2.0f)
+    public void renderAt360dpAndFontScale2() throws Exception {
+        final int w = 1080, h = 2220;
+        org.robolectric.RuntimeEnvironment.getApplication()
+                .getSharedPreferences("bluetoothailab", android.content.Context.MODE_PRIVATE)
+                .edit().putBoolean("permissions_asked", true).commit();
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        render(activity, "20-scale2-dashboard", w, h);
+        selectFakeDevice(activity);
+        addFakeBleDevice(activity, "A4:CF:12:34:56:78", "BtAILab Buds", -54, "0000180f-0000-1000-8000-00805f9b34fb, 0000110b-0000-1000-8000-00805f9b34fb");
+        addFakeBleDevice(activity, "7C:2A:31:0B:9E:41", "(name not advertised)", -88, "0000fe9f-0000-1000-8000-00805f9b34fb");
+        renderPage(activity, "BLE Scanner", "21-scale2-scanner", w, h);
+        renderPage(activity, "Settings", "22-scale2-settings", w, h);
+        renderPage(activity, "Device Inspector", "23-scale2-inspector", w, h);
+        assertChipsAreReadableAndTappable(activity);
+        assertTrue("the 2.0 nav should scroll instead of squeezing labels", navScrolls(activity));
+        sweepAllPages(activity, w, h, "2.0");
+    }
+
+    /**
+     * Lays out every screen at one text scale and reports every label under 10sp and every
+     * single-line label wider than its view, all at once so one run gives the whole inventory.
+     */
+    private void sweepAllPages(MainActivity activity, int width, int height, String scale)
+            throws Exception {
+        String[] pages = {"Dashboard", "BLE Scanner", "Classic Scanner", "Device Inspector",
+                "Device Panel", "ESP32 Controller", "AI Assistant", "Activity Log", "Settings"};
+        float scaledDensity = activity.getResources().getDisplayMetrics().scaledDensity;
+        float minPx = 10f * scaledDensity;
+        StringBuilder problems = new StringBuilder();
+        for (String page : pages) {
+            openPage(activity, page);
+            layout(activity, width, height);
+            java.util.List<android.widget.TextView> texts = new java.util.ArrayList<>();
+            collectTexts(activity.getWindow().getDecorView(), texts);
+            assertFalse("no text laid out on " + page, texts.isEmpty());
+            for (android.widget.TextView view : texts) {
+                String text = view.getText().toString();
+                if (view.getTextSize() + 0.5f < minPx) {
+                    problems.append(scale).append(' ').append(page).append(": \"").append(text)
+                            .append("\" is ").append(view.getTextSize() / scaledDensity)
+                            .append("sp, below 10sp\n");
+                }
+                if (overflowsItsContainer(view)) {
+                    problems.append(scale).append(' ').append(page).append(": \"").append(text)
+                            .append("\" extends past its container\n");
+                }
+                android.text.Layout layout = view.getLayout();
+                if (layout != null && view.getMaxLines() > 0
+                        && layout.getLineCount() > view.getMaxLines()) {
+                    problems.append(scale).append(' ').append(page).append(": \"").append(text)
+                            .append("\" wraps into ").append(layout.getLineCount())
+                            .append(" lines, more than its ").append(view.getMaxLines()).append('\n');
+                }
+                if (view.getMaxLines() != 1) {
+                    continue;
+                }
+                float available = view.getWidth() - view.getPaddingLeft() - view.getPaddingRight();
+                float used = layout == null || layout.getLineCount() == 0 ? 0 : layout.getLineWidth(0);
+                if (layout == null || layout.getLineCount() > 1 || used > available + 1f) {
+                    problems.append(scale).append(' ').append(page).append(": \"").append(text)
+                            .append("\" needs ").append(used).append("px of ").append(available)
+                            .append(" and is clipped\n");
+                }
             }
-            android.text.Layout layout = view.getLayout();
-            assertNotNull(page + ": \"" + text + "\" was not laid out", layout);
-            float available = view.getWidth() - view.getPaddingLeft() - view.getPaddingRight();
-            float used = layout.getLineCount() == 0 ? 0 : layout.getLineWidth(0);
-            assertTrue(page + ": \"" + text + "\" needs " + used + "px of " + available + " and is clipped",
-                    layout.getLineCount() <= 1 && used <= available + 1f);
         }
+        assertTrue("layout problems:\n" + problems, problems.length() == 0);
+    }
+
+    private boolean navScrolls(MainActivity activity) throws Exception {
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField("navInner");
+        field.setAccessible(true);
+        View nav = (View) field.get(activity);
+        if (!(nav instanceof android.view.ViewGroup)) {
+            return false;
+        }
+        android.view.ViewGroup group = (android.view.ViewGroup) nav;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            if (group.getChildAt(i) instanceof android.widget.HorizontalScrollView) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    /** True when a view is drawn past a parent's content box, which clips it without wrapping. */
+    private boolean overflowsItsContainer(View view) {
+        View child = view;
+        android.view.ViewParent parent = child.getParent();
+        while (parent instanceof View) {
+            View host = (View) parent;
+            if (host instanceof android.widget.HorizontalScrollView) {
+                return false;
+            }
+            if (child.getRight() > host.getWidth() - host.getPaddingRight() + 1
+                    || child.getLeft() < host.getPaddingLeft() - 1) {
+                return true;
+            }
+            child = host;
+            parent = host.getParent();
+        }
+        return false;
     }
 
     private void collectTexts(View view, java.util.List<android.widget.TextView> out) {
@@ -268,11 +345,15 @@ public class UiRenderTest {
             assertTrue(label + " chip is " + chip.getHeight() + "px tall, below the 48dp touch target",
                     chip.getHeight() >= minHeight);
             String text = chip.getText().toString();
-            float spaced = chip.getPaint().measureText(text)
-                    + chip.getLetterSpacing() * chip.getTextSize() * text.length();
+            // measureText already folds in letter spacing; the layout width is what is drawn.
+            float measured = chip.getPaint().measureText(text);
+            android.text.Layout layout = chip.getLayout();
+            float laidOut = layout == null || layout.getLineCount() == 0
+                    ? 0 : layout.getLineWidth(0);
+            float needed = Math.max(measured, laidOut);
             float available = chip.getWidth() - chip.getPaddingLeft() - chip.getPaddingRight();
-            assertTrue(label + " label needs " + spaced + "px but the chip gives " + available,
-                    spaced <= available);
+            assertTrue(label + " label needs " + needed + "px but the chip gives " + available,
+                    needed <= available + 1f);
         }
     }
 
