@@ -16,7 +16,7 @@ The workflow builds a **debug APK** and attaches it as a downloadable artifact. 
 
 ## Build locally on Windows
 
-If Gradle and Java 17 are installed, double-click `BUILD_APK.bat`. The APK will be created at:
+If JDK 17 and the Android SDK are installed, double-click `BUILD_APK.bat`. It builds through the Gradle wrapper included in this project, so Gradle does not need to be installed separately. The APK will be created at:
 `app\\build\\outputs\\apk\\debug\\app-debug.apk`
 
 # Bluetooth AI Lab (Android)
