@@ -28,6 +28,28 @@ final class AudioOut {
         void onRoute(String route);
     }
 
+    /** The testable seam over AudioTrack: production builds wrap the platform track. */
+    interface Track {
+        void setPreferredDevice(AudioDeviceInfo preferred);
+        int write(short[] samples, int offset, int size);
+        void play();
+        AudioDeviceInfo routedDevice();
+        void stop();
+        void release();
+    }
+
+    interface TrackFactory {
+        Track create(int usage, int bufferBytes) throws Exception;
+    }
+
+    /** The route source seam lets a test make every media/SCO attempt fail without a radio. */
+    interface RouteProvider {
+        AudioDeviceInfo media(String address);
+        AudioDeviceInfo sco(String address);
+        boolean startSco(AudioDeviceInfo sco, int previousMode);
+        void stopSco(int previousMode);
+    }
+
     /** One AudioTrack attempt: whether playback started, the route, or why it failed. */
     private static final class Attempt {
         final AudioDeviceInfo device;
@@ -59,11 +81,62 @@ final class AudioOut {
                 }
             };
 
+    private static final TrackFactory AUDIO_TRACK_FACTORY = new TrackFactory() {
+        @Override public Track create(int usage, int bufferBytes) {
+            final AudioTrack track = new AudioTrack.Builder()
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(usage)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build())
+                    .setAudioFormat(new AudioFormat.Builder()
+                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
+                            .setSampleRate(TonePlayer.SAMPLE_RATE)
+                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
+                            .build())
+                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setBufferSizeInBytes(bufferBytes)
+                    .build();
+            return new Track() {
+                @Override public void setPreferredDevice(AudioDeviceInfo preferred) {
+                    track.setPreferredDevice(preferred);
+                }
+
+                @Override public int write(short[] samples, int offset, int size) {
+                    return track.write(samples, offset, size);
+                }
+
+                @Override public void play() {
+                    track.play();
+                }
+
+                @Override public AudioDeviceInfo routedDevice() {
+                    return Build.VERSION.SDK_INT >= 24 ? track.getRoutedDevice() : null;
+                }
+
+                @Override public void stop() {
+                    track.stop();
+                }
+
+                @Override public void release() {
+                    track.release();
+                }
+            };
+        }
+    };
+
     private final Context context;
     private final ToneRun toneRun = new ToneRun();
+    private final TrackFactory trackFactory;
+    private final RouteProvider routeProvider;
 
     AudioOut(Context context) {
+        this(context, AUDIO_TRACK_FACTORY, null);
+    }
+
+    AudioOut(Context context, TrackFactory trackFactory, RouteProvider routeProvider) {
         this.context = context;
+        this.trackFactory = trackFactory;
+        this.routeProvider = routeProvider;
     }
 
     /** Every output Android reports, so a screen can show the routes a tone would use. */
@@ -112,11 +185,12 @@ final class AudioOut {
      * Android actually reached. Audio focus is held only for the jingle so another app cannot
      * leave the route ducked or silent.
      */
-    private String routeReport(AudioManager manager, String target) {
+    String routeReport(AudioManager manager, String target) {
         int focus = requestFocus(manager);
         int previousMode = manager == null ? AudioManager.MODE_NORMAL : manager.getMode();
+        RouteProvider routes = routeProvider != null ? routeProvider : new ManagerRoutes(manager);
         try {
-            AudioDeviceInfo media = mediaOutput(manager, target);
+            AudioDeviceInfo media = routes.media(target);
             Attempt mediaAttempt = media == null ? Attempt.skipped()
                     : playOn(media, AudioAttributes.USAGE_MEDIA);
             AudioDeviceInfo played = mediaAttempt.device;
@@ -125,10 +199,10 @@ final class AudioOut {
             if (isHeadset(played)) {
                 return route(played) + volume(manager);
             }
-            AudioDeviceInfo sco = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, target);
-            if (sco != null && startSco(manager, sco, previousMode)) {
+            AudioDeviceInfo sco = routes.sco(target);
+            if (sco != null && routes.startSco(sco, previousMode)) {
                 Attempt scoAttempt = playOn(sco, AudioAttributes.USAGE_VOICE_COMMUNICATION);
-                stopSco(manager, previousMode);
+                routes.stopSco(previousMode);
                 started |= scoAttempt.started;
                 if (scoAttempt.failure != null) {
                     failure = scoAttempt.failure;
@@ -193,6 +267,31 @@ final class AudioOut {
         try {
             manager.setMode(mode);
         } catch (RuntimeException ignored) {
+        }
+    }
+
+    /** Production RouteProvider that delegates to the platform AudioManager. */
+    private final class ManagerRoutes implements RouteProvider {
+        private final AudioManager manager;
+
+        ManagerRoutes(AudioManager manager) {
+            this.manager = manager;
+        }
+
+        @Override public AudioDeviceInfo media(String address) {
+            return mediaOutput(manager, address);
+        }
+
+        @Override public AudioDeviceInfo sco(String address) {
+            return output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, address);
+        }
+
+        @Override public boolean startSco(AudioDeviceInfo sco, int previousMode) {
+            return AudioOut.this.startSco(manager, sco, previousMode);
+        }
+
+        @Override public void stopSco(int previousMode) {
+            AudioOut.this.stopSco(manager, previousMode);
         }
     }
 
@@ -302,21 +401,9 @@ final class AudioOut {
      */
     private Attempt playOn(AudioDeviceInfo preferred, int usage) {
         short[] samples = TonePlayer.render();
-        AudioTrack track = null;
+        Track track = null;
         try {
-            track = new AudioTrack.Builder()
-                    .setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(usage)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                            .build())
-                    .setAudioFormat(new AudioFormat.Builder()
-                            .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
-                            .setSampleRate(TonePlayer.SAMPLE_RATE)
-                            .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
-                            .build())
-                    .setTransferMode(AudioTrack.MODE_STATIC)
-                    .setBufferSizeInBytes(samples.length * 2)
-                    .build();
+            track = trackFactory.create(usage, samples.length * 2);
             if (preferred != null) {
                 track.setPreferredDevice(preferred);
             }
@@ -326,12 +413,15 @@ final class AudioOut {
             }
             track.play();
             Thread.sleep(TonePlayer.durationMs() + 250);
-            AudioDeviceInfo routed = Build.VERSION.SDK_INT >= 24 ? track.getRoutedDevice() : preferred;
+            AudioDeviceInfo routed = track.routedDevice();
+            if (routed == null && Build.VERSION.SDK_INT < 24) {
+                routed = preferred;
+            }
             return Attempt.played(routed);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             return Attempt.failed("AudioTrack playback interrupted");
-        } catch (RuntimeException e) {
+        } catch (Exception e) {
             String message = e.getMessage();
             return Attempt.failed("AudioTrack " + e.getClass().getSimpleName()
                     + (message == null || message.isEmpty() ? "" : " · " + message));
@@ -339,7 +429,7 @@ final class AudioOut {
             if (track != null) {
                 try {
                     track.stop();
-                } catch (IllegalStateException ignored) {
+                } catch (RuntimeException ignored) {
                 }
                 try {
                     track.release();
