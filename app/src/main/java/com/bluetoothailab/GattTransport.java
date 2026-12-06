@@ -16,6 +16,8 @@ public interface GattTransport {
 
     boolean readCharacteristic(String characteristicUuid);
 
+    boolean readDescriptor(String characteristicUuid, String descriptorUuid);
+
     boolean writeCharacteristic(String characteristicUuid, byte[] value, boolean withoutResponse);
 
     boolean setNotificationsEnabled(String characteristicUuid, boolean enabled);

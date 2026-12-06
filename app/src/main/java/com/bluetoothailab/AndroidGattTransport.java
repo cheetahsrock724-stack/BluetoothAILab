@@ -54,6 +54,24 @@ final class AndroidGattTransport implements GattTransport {
     }
 
     @Override
+    public boolean readDescriptor(String characteristicUuid, String descriptorUuid) {
+        try {
+            BluetoothGattCharacteristic characteristic = characteristic(characteristicUuid);
+            if (characteristic == null) {
+                return false;
+            }
+            for (BluetoothGattDescriptor descriptor : characteristic.getDescriptors()) {
+                if (descriptor.getUuid().toString().equals(descriptorUuid)) {
+                    return gatt.readDescriptor(descriptor);
+                }
+            }
+            return false;
+        } catch (SecurityException e) {
+            return false;
+        }
+    }
+
+    @Override
     public boolean writeCharacteristic(String characteristicUuid, byte[] value, boolean withoutResponse) {
         try {
             BluetoothGattCharacteristic characteristic = characteristic(characteristicUuid);

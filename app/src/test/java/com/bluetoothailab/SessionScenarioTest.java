@@ -272,6 +272,11 @@ public class SessionScenarioTest {
         }
 
         @Override
+        public boolean readDescriptor(String characteristicUuid, String descriptorUuid) {
+            return true;
+        }
+
+        @Override
         public boolean writeCharacteristic(String characteristicUuid, byte[] value, boolean withoutResponse) {
             return true;
         }

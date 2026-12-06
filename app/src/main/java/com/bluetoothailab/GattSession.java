@@ -239,6 +239,37 @@ public final class GattSession {
         listener.onLog("Ignored unmatched write result for " + shortUuid(characteristicUuid) + ".");
     }
 
+    /** Queues a descriptor read. Returns false when there is no connection or a UUID is unusable. */
+    public boolean readDescriptor(String characteristicUuid, final String descriptorUuid) {
+        UUID id = requireUuid(characteristicUuid);
+        String label = "read descriptor " + GattNames.descriptorLabel(descriptorUuid)
+                + " of " + shortUuid(characteristicUuid);
+        if (id == null || !ensureConnected(label)) {
+            return false;
+        }
+        enqueue("descriptor:" + descriptorUuid, characteristicUuid, label, new Runnable() {
+            @Override
+            public void run() {
+                if (!transport.readDescriptor(characteristicUuid, descriptorUuid)) {
+                    complete(false, "descriptor read request rejected");
+                }
+            }
+        });
+        return true;
+    }
+
+    /** From onDescriptorRead; only the read of that descriptor on that characteristic completes. */
+    public void descriptorRead(String characteristicUuid, String descriptorUuid, int statusCode) {
+        boolean ok = statusCode == GATT_SUCCESS;
+        UUID id = uuidOf(characteristicUuid);
+        if (id != null && queue.completeIf("descriptor:" + descriptorUuid, id, ok,
+                ok ? "value received" : "descriptor read failed (" + statusCode + ")")) {
+            return;
+        }
+        listener.onLog("Ignored unmatched descriptor read result for "
+                + GattNames.descriptorLabel(descriptorUuid) + " of " + shortUuid(characteristicUuid) + ".");
+    }
+
     /** From onDescriptorWrite; the CCCD belongs to the characteristic it subscribes to. */
     public void descriptorWrite(String ownerCharacteristicUuid, int statusCode) {
         boolean ok = statusCode == GATT_SUCCESS;

@@ -18,6 +18,8 @@ public class GattSessionTest {
     private static final long CONNECT_TIMEOUT_MS = 15000;
     private static final String CHAR_A = "6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01";
     private static final String BATTERY_CHAR = "00002a19-0000-1000-8000-00805f9b34fb";
+    private static final String CCCD = "00002902-0000-1000-8000-00805f9b34fb";
+    private static final String USER_DESCRIPTOR = "00002901-0000-1000-8000-00805f9b34fb";
     private static final String UNNAMED_UUID = "0000ff00-0000-1000-8000-00805f9b34fb";
     private static final String PLX_CHAR = "00002a5f-0000-1000-8000-00805f9b34fb";
     private static final String CHAR_B = "00002a00-0000-1000-8000-00805f9b34fb";
@@ -449,6 +451,31 @@ public class GattSessionTest {
     }
 
     @Test
+    public void aDescriptorReadIsItsOwnQueuedOperation() {
+        connectAndDiscover();
+
+        assertTrue(session.readDescriptor(CHAR_A, CCCD));
+        assertEquals(Arrays.asList("readDescriptor " + CHAR_A + " " + CCCD), transport.calls);
+
+        // A result for another descriptor on the same characteristic must not complete it.
+        session.descriptorRead(CHAR_A, USER_DESCRIPTOR, GattSession.GATT_SUCCESS);
+        assertEquals(1, transport.calls.size());
+
+        session.descriptorRead(CHAR_A, CCCD, GattSession.GATT_SUCCESS);
+        assertTrue(listener.logs.contains("read descriptor Client Characteristic Configuration · 2902 of 6b1d0002 complete: value received"));
+    }
+
+    @Test
+    public void aDescriptorResultWithNothingInFlightIsIgnored() {
+        connectAndDiscover();
+
+        session.descriptorRead(CHAR_A, USER_DESCRIPTOR, GattSession.GATT_SUCCESS);
+
+        assertTrue(listener.logs.contains(
+                "Ignored unmatched descriptor read result for Characteristic User Descriptor · 2901 of 6b1d0002."));
+    }
+
+    @Test
     public void everySessionMessageUsesTheAppLabel() {
         connectAndDiscover();
 
@@ -712,6 +739,12 @@ public class GattSessionTest {
         @Override
         public boolean readCharacteristic(String characteristicUuid) {
             calls.add("readCharacteristic " + characteristicUuid);
+            return readResult;
+        }
+
+        @Override
+        public boolean readDescriptor(String characteristicUuid, String descriptorUuid) {
+            calls.add("readDescriptor " + characteristicUuid + " " + descriptorUuid);
             return readResult;
         }
 
