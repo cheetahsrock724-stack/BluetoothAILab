@@ -19,7 +19,8 @@ import java.util.List;
  * A2DP media output first, then call audio (SCO), which is the only route some earbuds expose to an
  * app. It then asks Android which output the sound was actually routed to and reports that, so the
  * screen never claims earbuds heard the tone when it came out of the phone's speaker. All work
- * happens on a background thread; the listener is called once.
+ * happens on a background thread; the listener is called once, and the one-tone-at-a-time flag is
+ * released even when routing fails.
  */
 final class AudioOut {
 
@@ -28,7 +29,7 @@ final class AudioOut {
     }
 
     private final Context context;
-    private volatile boolean playing;
+    private final ToneRun toneRun = new ToneRun();
 
     AudioOut(Context context) {
         this.context = context;
@@ -52,11 +53,6 @@ final class AudioOut {
     }
 
     void play(BluetoothDevice device, final Listener listener) {
-        if (playing) {
-            listener.onRoute("a test tone is already playing");
-            return;
-        }
-        playing = true;
         final AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         String address = null;
         try {
@@ -64,43 +60,54 @@ final class AudioOut {
         } catch (SecurityException ignored) {
         }
         final String target = address;
-        new Thread(new Runnable() {
+        boolean started = toneRun.start(new ToneRun.Work() {
             @Override
-            public void run() {
-                String volume = manager != null && manager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
-                        ? " · media volume is 0" : "";
-                AudioDeviceInfo a2dp = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, target);
-                AudioDeviceInfo played = a2dp == null ? null : playOn(a2dp, AudioAttributes.USAGE_MEDIA);
-                if (isHeadset(played)) {
-                    playing = false;
-                    listener.onRoute(route(played) + volume);
-                    return;
-                }
-                AudioDeviceInfo sco = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, target);
-                if (sco != null && startSco(manager, sco)) {
-                    AudioDeviceInfo scoPlayed = playOn(null, AudioAttributes.USAGE_VOICE_COMMUNICATION);
-                    stopSco(manager);
-                    if (isHeadset(scoPlayed)) {
-                        playing = false;
-                        listener.onRoute(route(scoPlayed) + volume);
-                        return;
-                    }
-                    if (played == null) {
-                        played = scoPlayed;
-                    }
-                }
-                if (played == null) {
-                    played = playOn(null, AudioAttributes.USAGE_MEDIA);
-                }
-                String where = played == null ? AudioRoute.kind(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
-                        : route(played);
-                if (target != null) {
-                    where = where + " · no Bluetooth audio route to this device";
-                }
-                playing = false;
-                listener.onRoute(where + volume);
+            public String play() {
+                return routeReport(manager, target);
             }
-        }, "test-tone").start();
+        }, new ToneRun.Report() {
+            @Override
+            public void onRoute(String route) {
+                listener.onRoute(route);
+            }
+        });
+        if (!started) {
+            listener.onRoute("a test tone is already playing");
+        }
+    }
+
+    /** Tries the device's media route, then call audio, and reports what Android actually reached. */
+    private String routeReport(AudioManager manager, String target) {
+        AudioDeviceInfo a2dp = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, target);
+        AudioDeviceInfo played = a2dp == null ? null : playOn(a2dp, AudioAttributes.USAGE_MEDIA);
+        if (isHeadset(played)) {
+            return route(played) + volume(manager);
+        }
+        AudioDeviceInfo sco = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, target);
+        if (sco != null && startSco(manager, sco)) {
+            AudioDeviceInfo scoPlayed = playOn(null, AudioAttributes.USAGE_VOICE_COMMUNICATION);
+            stopSco(manager);
+            if (isHeadset(scoPlayed)) {
+                return route(scoPlayed) + volume(manager);
+            }
+            if (played == null) {
+                played = scoPlayed;
+            }
+        }
+        if (played == null) {
+            played = playOn(null, AudioAttributes.USAGE_MEDIA);
+        }
+        String where = played == null ? AudioRoute.kind(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+                : route(played);
+        if (target != null) {
+            where = where + " · no Bluetooth audio route to this device";
+        }
+        return where + volume(manager);
+    }
+
+    private String volume(AudioManager manager) {
+        return manager != null && manager.getStreamVolume(AudioManager.STREAM_MUSIC) == 0
+                ? " · media volume is 0" : "";
     }
 
     private boolean isHeadset(AudioDeviceInfo device) {
