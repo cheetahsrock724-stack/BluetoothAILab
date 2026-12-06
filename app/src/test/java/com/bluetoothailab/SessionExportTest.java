@@ -2,6 +2,7 @@ package com.bluetoothailab;
 
 import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
 
 import java.util.ArrayList;
@@ -154,6 +155,44 @@ public class SessionExportTest {
         assertEquals("\"say \"\"hi\"\"\"", SessionExport.csvCell("say \"hi\""));
         assertEquals("\"line1\nline2\"", SessionExport.csvCell("line1\nline2"));
         assertEquals("\"carriage\rreturn\"", SessionExport.csvCell("carriage\rreturn"));
+    }
+
+    @Test
+    public void csvCellNeutralisesFormulaStarters() {
+        assertEquals("'=1+1", SessionExport.csvCell("=1+1"));
+        assertEquals("'+SUM(A1:A9)", SessionExport.csvCell("+SUM(A1:A9)"));
+        assertEquals("'-1+1", SessionExport.csvCell("-1+1"));
+        assertEquals("'@SUM(A1)", SessionExport.csvCell("@SUM(A1)"));
+        assertEquals("'\tleading tab", SessionExport.csvCell("\tleading tab"));
+    }
+
+    @Test
+    public void aNeutralisedCellIsStillQuotedWhenItNeedsToBe() {
+        assertEquals("\"'=A1,B1\"", SessionExport.csvCell("=A1,B1"));
+        assertEquals("\"'=HYPERLINK(\"\"http://x\"\",\"\"y\"\")\"",
+                SessionExport.csvCell("=HYPERLINK(\"http://x\",\"y\")"));
+    }
+
+    @Test
+    public void ordinaryCellsAreLeftExactlyAsTheyAre() {
+        assertEquals("ESP32", SessionExport.csvCell("ESP32"));
+        assertEquals("4F 4E", SessionExport.csvCell("4F 4E"));
+        assertEquals("A4:CF:12:34:56:78", SessionExport.csvCell("A4:CF:12:34:56:78"));
+        assertEquals("a=b", SessionExport.csvCell("a=b"));
+        assertEquals("", SessionExport.csvCell(""));
+    }
+
+    @Test
+    public void aHostileDeviceNameCannotBecomeAFormulaInTheRow() {
+        String csv = SessionExport.csv(
+                Arrays.asList(device("BLE", "=cmd|'/C calc'!A0", "AA:BB:CC:DD:EE:FF", -52, "")),
+                Collections.<SessionExport.Notification>emptyList(),
+                Collections.<String>emptyList());
+
+        List<String> row = fields(lines(csv).get(1));
+        assertEquals("'=cmd|'/C calc'!A0", row.get(2));
+        assertEquals("-52", row.get(4));
+        assertFalse("the RSSI column must stay numeric: " + csv, csv.contains("'-52"));
     }
 
     @Test

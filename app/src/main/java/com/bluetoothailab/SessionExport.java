@@ -92,15 +92,25 @@ public final class SessionExport {
         return out.toString();
     }
 
-    /** Quotes a field containing a comma, quote or line break; inner quotes are doubled. */
+    /**
+     * A leading one of these makes Excel, Sheets and LibreOffice run the cell as a formula. Device
+     * names, advertised strings and log messages come from whoever is broadcasting nearby, so an
+     * export opened on a desktop must not be able to execute what a peripheral put in its name.
+     */
+    private static final String FORMULA_STARTERS = "=+-@\t\r";
+
+    /** Neutralises formula starters, then quotes a field containing a comma, quote or line break. */
     public static String csvCell(String value) {
         if (value == null) {
             return "";
         }
-        if (value.indexOf(',') >= 0 || value.indexOf('"') >= 0 || value.indexOf('\n') >= 0 || value.indexOf('\r') >= 0) {
+        String cell = !value.isEmpty() && FORMULA_STARTERS.indexOf(value.charAt(0)) >= 0
+                ? "'" + value
+                : value;
+        if (cell.indexOf(',') >= 0 || cell.indexOf('"') >= 0 || cell.indexOf('\n') >= 0 || cell.indexOf('\r') >= 0) {
             StringBuilder quoted = new StringBuilder().append('"');
-            for (int i = 0; i < value.length(); i++) {
-                char c = value.charAt(i);
+            for (int i = 0; i < cell.length(); i++) {
+                char c = cell.charAt(i);
                 quoted.append(c);
                 if (c == '"') {
                     quoted.append('"');
@@ -108,7 +118,7 @@ public final class SessionExport {
             }
             return quoted.append('"').toString();
         }
-        return value;
+        return cell;
     }
 
     /** Splits a "HH:mm:ss  message" log entry; an entry without the separator is all message. */
