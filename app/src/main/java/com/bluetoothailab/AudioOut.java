@@ -1,11 +1,13 @@
 package com.bluetoothailab;
 
+import android.annotation.TargetApi;
 import android.bluetooth.BluetoothDevice;
 import android.content.Context;
 import android.media.AudioAttributes;
 import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
+import android.media.AudioRouting;
 import android.media.AudioTrack;
 import android.os.Build;
 
@@ -30,8 +32,10 @@ final class AudioOut {
 
     /** The testable seam over AudioTrack: production builds wrap the platform track. */
     interface Track {
-        void setPreferredDevice(AudioDeviceInfo preferred);
+        void addRoutingListener();
+        boolean setPreferredDevice(AudioDeviceInfo preferred);
         int write(short[] samples, int offset, int size);
+        void setVolume(float volume);
         void play();
         AudioDeviceInfo routedDevice();
         void stop();
@@ -81,12 +85,26 @@ final class AudioOut {
                 }
             };
 
+    /** Kept separate so API 23 never resolves AudioRouting, which was added in API 24. */
+    @TargetApi(24)
+    private static final class TrackRouting {
+        static void add(AudioTrack track) {
+            track.addOnRoutingChangedListener(new AudioRouting.OnRoutingChangedListener() {
+                @Override public void onRoutingChanged(AudioRouting router) {
+                    // Registration itself is what makes some audio HALs honour the request.
+                }
+            }, null);
+        }
+    }
+
     private static final TrackFactory AUDIO_TRACK_FACTORY = new TrackFactory() {
         @Override public Track create(int usage, int bufferBytes) {
             final AudioTrack track = new AudioTrack.Builder()
                     .setAudioAttributes(new AudioAttributes.Builder()
                             .setUsage(usage)
-                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .setContentType(usage == AudioAttributes.USAGE_VOICE_COMMUNICATION
+                                    ? AudioAttributes.CONTENT_TYPE_SPEECH
+                                    : AudioAttributes.CONTENT_TYPE_MUSIC)
                             .build())
                     .setAudioFormat(new AudioFormat.Builder()
                             .setEncoding(AudioFormat.ENCODING_PCM_16BIT)
@@ -97,12 +115,22 @@ final class AudioOut {
                     .setBufferSizeInBytes(bufferBytes)
                     .build();
             return new Track() {
-                @Override public void setPreferredDevice(AudioDeviceInfo preferred) {
-                    track.setPreferredDevice(preferred);
+                @Override public void addRoutingListener() {
+                    if (Build.VERSION.SDK_INT >= 24) {
+                        TrackRouting.add(track);
+                    }
+                }
+
+                @Override public boolean setPreferredDevice(AudioDeviceInfo preferred) {
+                    return track.setPreferredDevice(preferred);
                 }
 
                 @Override public int write(short[] samples, int offset, int size) {
                     return track.write(samples, offset, size);
+                }
+
+                @Override public void setVolume(float volume) {
+                    track.setVolume(volume);
                 }
 
                 @Override public void play() {
@@ -192,16 +220,30 @@ final class AudioOut {
         try {
             AudioDeviceInfo media = routes.media(target);
             Attempt mediaAttempt = media == null ? Attempt.skipped()
-                    : playOn(media, AudioAttributes.USAGE_MEDIA);
+                    : playOn(media, AudioAttributes.USAGE_MEDIA, true);
             AudioDeviceInfo played = mediaAttempt.device;
             boolean started = mediaAttempt.started;
             String failure = mediaAttempt.failure;
             if (isHeadset(played)) {
                 return route(played) + volume(manager);
             }
+            // Some phones accept setPreferredDevice and still use the speaker. In that case ask
+            // Android's own media policy for the connected A2DP/LE device before trying call audio.
+            if (media != null && started) {
+                Attempt defaultMedia = playOn(null, AudioAttributes.USAGE_MEDIA, true);
+                if (defaultMedia.failure != null) {
+                    failure = defaultMedia.failure;
+                }
+                if (isHeadset(defaultMedia.device)) {
+                    return route(defaultMedia.device) + volume(manager);
+                }
+                if (played == null) {
+                    played = defaultMedia.device;
+                }
+            }
             AudioDeviceInfo sco = routes.sco(target);
             if (sco != null && routes.startSco(sco, previousMode)) {
-                Attempt scoAttempt = playOn(sco, AudioAttributes.USAGE_VOICE_COMMUNICATION);
+                Attempt scoAttempt = playOn(sco, AudioAttributes.USAGE_VOICE_COMMUNICATION, true);
                 routes.stopSco(previousMode);
                 started |= scoAttempt.started;
                 if (scoAttempt.failure != null) {
@@ -215,12 +257,23 @@ final class AudioOut {
                 }
             }
             if (played == null && !started) {
-                Attempt fallback = playOn(null, AudioAttributes.USAGE_MEDIA);
+                Attempt fallback = playOn(null, AudioAttributes.USAGE_MEDIA, false);
                 started |= fallback.started;
                 if (fallback.failure != null) {
                     failure = fallback.failure;
                 }
                 played = fallback.device;
+            } else if (!isHeadset(played)) {
+                // The Bluetooth probes were silent on purpose. Play a normal tone so a missing
+                // headset route is still audible, and report the speaker route honestly.
+                Attempt fallback = playOn(null, AudioAttributes.USAGE_MEDIA, false);
+                started |= fallback.started;
+                if (fallback.failure != null) {
+                    failure = fallback.failure;
+                }
+                if (fallback.device != null) {
+                    played = fallback.device;
+                }
             }
             if (played == null) {
                 if (started) {
@@ -399,11 +452,17 @@ final class AudioOut {
      * not start. {@code getRoutedDevice} only exists from Android 7, so an older platform reports
      * the route it asked for instead of claiming a verified one.
      */
-    private Attempt playOn(AudioDeviceInfo preferred, int usage) {
+    private Attempt playOn(AudioDeviceInfo preferred, int usage, boolean requireHeadset) {
         short[] samples = TonePlayer.render();
         Track track = null;
         try {
             track = trackFactory.create(usage, samples.length * 2);
+            track.addRoutingListener();
+            // Probe silently first: a preferred route that Android ignores must not blare the tone
+            // from the phone speaker before the fallback gets a chance.
+            if (requireHeadset) {
+                track.setVolume(0f);
+            }
             if (preferred != null) {
                 track.setPreferredDevice(preferred);
             }
@@ -412,8 +471,28 @@ final class AudioOut {
                 return Attempt.failed("AudioTrack write returned " + written + " of " + samples.length + " samples");
             }
             track.play();
-            Thread.sleep(TonePlayer.durationMs() + 250);
-            AudioDeviceInfo routed = track.routedDevice();
+            int waited = 0;
+            AudioDeviceInfo routed = null;
+            if (requireHeadset) {
+                // getRoutedDevice is only valid while playing; give the policy a moment to settle.
+                while (waited < 600) {
+                    Thread.sleep(100);
+                    waited += 100;
+                    AudioDeviceInfo current = track.routedDevice();
+                    if (current != null) {
+                        routed = current;
+                    }
+                    if (isHeadset(routed)) {
+                        break;
+                    }
+                }
+                if (routed != null && !isHeadset(routed)) {
+                    return Attempt.played(routed);
+                }
+                track.setVolume(1f);
+            }
+            Thread.sleep(Math.max(150, TonePlayer.durationMs() - waited + 250));
+            routed = track.routedDevice();
             if (routed == null && Build.VERSION.SDK_INT < 24) {
                 routed = preferred;
             }
