@@ -248,6 +248,22 @@ public class UiRenderTest {
                 .contains("First try — Bluetooth music"));
     }
 
+    @Test
+    public void bluetoothAudioCheckShowsPlainAnswers() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        selectFakeDevice(activity);
+        setField(activity, "lastAudioCheck", AudioCheck.of(true,
+                "BtAILab Buds · Bluetooth media (A2DP)", true,
+                AudioRoute.BUILTIN_SPEAKER, "this phone's speaker"));
+        renderPage(activity, "Device Inspector", "43-audio-check", 1080, 3900);
+        assertHasText(activity, "body", "BLUETOOTH AUDIO CHECK");
+        assertHasText(activity, "body", "CHECK AUDIO");
+        assertHasText(activity, "body", "Media audio: ON");
+        assertHasText(activity, "body", "Earbuds for music: YES");
+        assertHasText(activity, "body", "Phone speaker selected: YES");
+        assertHasText(activity, "body", "silent route probe");
+    }
+
     private Object field(MainActivity activity, String name) throws Exception {
         java.lang.reflect.Field field = MainActivity.class.getDeclaredField(name);
         field.setAccessible(true);

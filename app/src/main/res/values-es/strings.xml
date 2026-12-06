@@ -406,5 +406,9 @@ Enlace: %3$s</string>
     <string name="audio_diagnostic_empty">Ejecuta el tono de prueba para registrar las salidas Bluetooth y los intentos.</string>
     <string name="audio_diagnostic_copy">COPIAR DIAGNÓSTICO</string>
     <string name="audio_diagnostic_copy_empty">Ejecuta primero el tono de prueba y luego copia el diagnóstico.</string>
+    <string name="audio_check_title">COMPROBACIÓN DE AUDIO BLUETOOTH</string>
+    <string name="audio_check_button">COMPROBAR AUDIO</string>
+    <string name="audio_check_running">Comprobando el audio multimedia y la ruta actual…</string>
+    <string name="audio_check_help">Comprueba si Android tiene una conexión de música Bluetooth y si el audio multimedia va al altavoz del teléfono.</string>
     <string name="audio_not_played">El tono de prueba aún no se ha ejecutado.</string>
 </resources>

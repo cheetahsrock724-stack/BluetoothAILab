@@ -402,5 +402,9 @@ Link: %3$s</string>
     <string name="audio_diagnostic_empty">Play the test tone to record the Bluetooth outputs and attempts.</string>
     <string name="audio_diagnostic_copy">COPY DIAGNOSTIC</string>
     <string name="audio_diagnostic_copy_empty">Play the test tone first, then copy the diagnostic.</string>
+    <string name="audio_check_title">BLUETOOTH AUDIO CHECK</string>
+    <string name="audio_check_button">CHECK AUDIO</string>
+    <string name="audio_check_running">Checking media audio and the current route…</string>
+    <string name="audio_check_help">Checks whether Android has a Bluetooth music connection and whether media audio is going to the phone speaker.</string>
     <string name="audio_not_played">Test tone has not run yet.</string>
 </resources>

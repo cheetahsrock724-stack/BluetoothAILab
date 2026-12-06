@@ -13,6 +13,7 @@ import android.os.Build;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * Plays the test jingle through Android's media route.
@@ -28,6 +29,10 @@ final class AudioOut {
 
     interface Listener {
         void onRoute(String route);
+    }
+
+    interface CheckListener {
+        void onResult(AudioCheck result);
     }
 
     /** The testable seam over AudioTrack: production builds wrap the platform track. */
@@ -157,6 +162,7 @@ final class AudioOut {
     private final TrackFactory trackFactory;
     private final RouteProvider routeProvider;
     private volatile ToneTrace lastTrace = ToneTrace.empty();
+    private final AtomicBoolean checking = new AtomicBoolean();
 
     AudioOut(Context context) {
         this(context, AUDIO_TRACK_FACTORY, null);
@@ -188,6 +194,97 @@ final class AudioOut {
         } catch (SecurityException ignored) {
         }
         return found;
+    }
+
+    /** Checks Android's Bluetooth music connection and current media route without playing the tone. */
+    void check(final CheckListener listener) {
+        if (toneRun.running() || !checking.compareAndSet(false, true)) {
+            listener.onResult(AudioCheck.busy());
+            return;
+        }
+        Thread thread = new Thread(new Runnable() {
+            @Override public void run() {
+                AudioCheck result;
+                try {
+                    result = checkNow();
+                } catch (RuntimeException e) {
+                    result = AudioCheck.error(e.getClass().getSimpleName());
+                } finally {
+                    checking.set(false);
+                }
+                listener.onResult(result);
+            }
+        }, "audio-check");
+        try {
+            thread.start();
+        } catch (RuntimeException e) {
+            checking.set(false);
+            listener.onResult(AudioCheck.error("Could not start the check"));
+        }
+    }
+
+    private AudioCheck checkNow() {
+        AudioManager manager = context == null ? null
+                : (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (manager == null) {
+            return AudioCheck.error("Audio service is unavailable");
+        }
+        List<AudioDeviceInfo> music = new ArrayList<>();
+        try {
+            for (AudioDeviceInfo output : manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                if (isMusicOutput(output)) {
+                    music.add(output);
+                }
+            }
+        } catch (SecurityException e) {
+            return AudioCheck.error("Bluetooth permission is not granted");
+        }
+        StringBuilder names = new StringBuilder();
+        for (AudioDeviceInfo output : music) {
+            if (names.length() > 0) {
+                names.append(", ");
+            }
+            names.append(route(output));
+        }
+        AudioDeviceInfo active = probeMediaRoute();
+        if (active == null) {
+            return AudioCheck.of(!music.isEmpty(), names.toString(), false, 0, "");
+        }
+        return AudioCheck.of(!music.isEmpty(), names.toString(), true,
+                active.getType(), route(active));
+    }
+
+    /** Plays silence for a fraction of a second only to ask Android where media audio is routed. */
+    private AudioDeviceInfo probeMediaRoute() {
+        short[] samples = TonePlayer.render();
+        Track track = null;
+        try {
+            track = trackFactory.create(AudioAttributes.USAGE_MEDIA, samples.length * 2);
+            track.addRoutingListener();
+            track.setVolume(0f);
+            if (track.write(samples, 0, samples.length) < samples.length) {
+                return null;
+            }
+            track.play();
+            Thread.sleep(350);
+            return track.routedDevice();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (track != null) {
+                try {
+                    track.stop();
+                } catch (RuntimeException ignored) {
+                }
+                try {
+                    track.release();
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
     }
 
     void play(BluetoothDevice device, final Listener listener) {
@@ -462,6 +559,18 @@ final class AudioOut {
 
     private boolean isHeadset(AudioDeviceInfo device) {
         return device != null && AudioRoute.isHeadset(device.getType());
+    }
+
+    /** Music outputs only; a SCO output is call audio, not a media connection. */
+    private boolean isMusicOutput(AudioDeviceInfo device) {
+        if (device == null) {
+            return false;
+        }
+        int type = device.getType();
+        return type == AudioRoute.BLUETOOTH_A2DP
+                || type == AudioRoute.BLE_HEADSET
+                || type == AudioRoute.BLE_SPEAKER
+                || type == AudioRoute.HEARING_AID;
     }
 
     private String route(AudioDeviceInfo device) {

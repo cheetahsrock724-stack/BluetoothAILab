@@ -125,6 +125,7 @@ public class MainActivity extends Activity {
     private TextView soundDetails;
     private TextView soundToneDetails;
     private TextView soundDiagnostic;
+    private TextView audioCheckDetails;
     private TextView notificationTrend;
     private boolean refreshPending;
     private RecentDevices recentDevices = new RecentDevices();
@@ -137,6 +138,7 @@ public class MainActivity extends Activity {
     private final LinkQuality linkQuality = new LinkQuality();
     private String lastToneRoute = "not played yet";
     private ToneTrace lastToneTrace = ToneTrace.empty();
+    private AudioCheck lastAudioCheck;
     private final Runnable refreshRunnable = new Runnable() {
         @Override public void run() {
             refreshPending = false;
@@ -345,7 +347,7 @@ public class MainActivity extends Activity {
     private TextView text(String s,int size,int color,boolean bold){return Ui.label(this,s,color,size,0f,bold);}
     private void showPage(String p) {
         String previous=page; int previousScroll=scroll==null?0:scroll.getScrollY();
-        page=p; bleListHost=null; bleCount=null; latestDetails=null; notificationSummary=null; notificationStatsLine=null; notificationTrend=null; notificationList=null; panelValues.clear(); body.removeAllViews(); emphasisUsed=false; soundDetails=null; soundToneDetails=null; soundDiagnostic=null; radar=null; scanDuration=null; heroCount=null; heroMix=null;
+        page=p; bleListHost=null; bleCount=null; latestDetails=null; notificationSummary=null; notificationStatsLine=null; notificationTrend=null; notificationList=null; panelValues.clear(); body.removeAllViews(); emphasisUsed=false; soundDetails=null; soundToneDetails=null; soundDiagnostic=null; audioCheckDetails=null; radar=null; scanDuration=null; heroCount=null; heroMix=null;
         sectionNav();
         if(p.equals("Dashboard")) dashboard(); else if(p.equals("BLE Scanner")) bleScreen(); else if(p.equals("Classic Scanner")) classicScreen(); else if(p.equals("Devices")) devicesPage(); else if(p.equals("Device Inspector")) inspector(); else if(p.equals("Device Panel")) panel(); else if(p.equals("ESP32 Controller")) controller(); else if(p.equals("AI Assistant")) assistant(); else if(p.equals("Security Audit")) securityAudit(); else if(p.equals("Activity Log")) logs(); else settings();
         updateStatusChip();
@@ -995,6 +997,13 @@ public class MainActivity extends Activity {
         soundDetails.setText(AudioRoute.summary(this,audioOut.outputs()));
         soundDetails.setLineSpacing(dp(3),1f); soundDetails.setPadding(0,dp(7),0,0);
         c.addView(soundDetails);
+        TextView checkLabel=Ui.label(this,getString(R.string.audio_check_title),Ui.MUTED,9.5f,.10f,true);
+        checkLabel.setPadding(0,dp(12),0,0);c.addView(checkLabel);
+        audioCheckDetails=Ui.label(this,audioCheckText(),Ui.MUTED,11.0f,0f,false);
+        audioCheckDetails.setLineSpacing(dp(3),1f);audioCheckDetails.setPadding(0,dp(4),0,0);c.addView(audioCheckDetails);
+        Button checkAudio=smallButton(getString(R.string.audio_check_button),this::runAudioCheck);
+        LinearLayout.LayoutParams checkLp=new LinearLayout.LayoutParams(-1,dp(38));checkLp.setMargins(0,dp(8),0,0);
+        c.addView(checkAudio,checkLp);
         TextView toneLabel=Ui.label(this,getString(R.string.audio_last_tone),Ui.MUTED,9.5f,.10f,true);
         toneLabel.setPadding(0,dp(12),0,0);c.addView(toneLabel);
         soundToneDetails=Ui.label(this,toneStatusText(),ToneReport.failed(lastToneRoute)?Ui.MAGENTA:Ui.MUTED,11.5f,.01f,false);
@@ -1014,6 +1023,11 @@ public class MainActivity extends Activity {
     }
     private String toneStatusText(){return "not played yet".equals(lastToneRoute)?getString(R.string.audio_not_played):lastToneRoute;}
     private String diagnosticText(){String text=lastToneTrace.format();return text.isEmpty()?getString(R.string.audio_diagnostic_empty):text;}
+    private String audioCheckText(){return lastAudioCheck==null?getString(R.string.audio_check_help):lastAudioCheck.summary();}
+    private void runAudioCheck(){
+        if(audioCheckDetails!=null)audioCheckDetails.setText(getString(R.string.audio_check_running));
+        audioOut.check(result->runOnUiThread(()->{lastAudioCheck=result;refreshSoundCard();}));
+    }
     private void refreshSoundCard(){
         if(soundDetails!=null)soundDetails.setText(AudioRoute.summary(this,audioOut.outputs()));
         if(soundToneDetails!=null){
@@ -1021,6 +1035,7 @@ public class MainActivity extends Activity {
             soundToneDetails.setTextColor(ToneReport.failed(lastToneRoute)?Ui.MAGENTA:Ui.MUTED);
         }
         if(soundDiagnostic!=null)soundDiagnostic.setText(diagnosticText());
+        if(audioCheckDetails!=null)audioCheckDetails.setText(audioCheckText());
     }
     private void playTone(){playTone(selected);}
     /** The same tone path for the selected device and for an audio-class card in a scan list. */
