@@ -1,11 +1,50 @@
 package com.bluetoothailab;
 
 import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNull;
+import static org.junit.Assert.assertTrue;
 
 import org.junit.Test;
 
 public class GattNamesTest {
+
+    /** Every entry of every table, not a sample: one malformed row fails the class. */
+    @Test
+    public void everyTableEntryIsAWellFormedLowercaseSigUuidWithADisplayableName() {
+        assertEveryEntry(GattNames.characteristics(), "characteristic");
+        assertEveryEntry(GattNames.services(), "service");
+        assertEveryEntry(GattNames.descriptors(), "descriptor");
+
+        assertTrue("the characteristic table is the SIG list, not a handful",
+                GattNames.characteristics().size() > 400);
+        assertTrue(GattNames.services().size() > 60);
+        assertTrue(GattNames.descriptors().size() >= 18);
+    }
+
+    @Test
+    public void serviceHeadingsNeverDoubleTheWordService() {
+        for (String uuid : GattNames.services().keySet()) {
+            String heading = GattNames.serviceHeading(uuid);
+            assertFalse(uuid + " reads " + heading, heading.contains("SERVICE SERVICE"));
+            assertTrue(uuid + " reads " + heading, heading.endsWith(" · " + uuid));
+            assertTrue(uuid + " reads " + heading,
+                    heading.startsWith(GattNames.serviceName(uuid).toUpperCase(java.util.Locale.ROOT)));
+        }
+    }
+
+    private static void assertEveryEntry(java.util.Map<String, String> table, String kind) {
+        assertFalse("the " + kind + " table is empty", table.isEmpty());
+        for (java.util.Map.Entry<String, String> entry : table.entrySet()) {
+            String key = entry.getKey();
+            String name = entry.getValue();
+            assertTrue(kind + " key is four lowercase hex digits: " + key, key.matches("[0-9a-f]{4}"));
+            assertTrue(kind + " " + key + " has a blank name", name != null && !name.trim().isEmpty());
+            assertEquals(kind + " " + key + " keeps its name", name.trim(), name);
+            assertFalse(kind + " " + key + " keeps the SIG suffix: " + name,
+                    name.endsWith(" Characteristic"));
+        }
+    }
 
     private static String uuid(String shortHex) {
         return shortHex + "-0000-1000-8000-00805f9b34fb";

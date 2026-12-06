@@ -609,6 +609,21 @@ public final class GattNames {
     private GattNames() {
     }
 
+    /** The whole characteristic table, for tests that check every entry rather than a sample. */
+    static Map<String, String> characteristics() {
+        return java.util.Collections.unmodifiableMap(new HashMap<>(CHARACTERISTICS));
+    }
+
+    /** The whole service table, for tests. */
+    static Map<String, String> services() {
+        return java.util.Collections.unmodifiableMap(new HashMap<>(SERVICES));
+    }
+
+    /** The whole descriptor table, for tests. */
+    static Map<String, String> descriptors() {
+        return java.util.Collections.unmodifiableMap(new HashMap<>(DESCRIPTORS));
+    }
+
     /**
      * The 4- or 8-hex form of a SIG UUID, or the first eight characters of anything else.
      * Returns "?" for a null UUID.
