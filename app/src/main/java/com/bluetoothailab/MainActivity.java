@@ -88,6 +88,7 @@ public class MainActivity extends Activity {
     private boolean hackArmed, hackRunActive;
     private int hackReadable, hackReads, hackReadTarget;
     private final HackReport hackReport = new HackReport();
+    private final Map<String, TextView> panelValues = new LinkedHashMap<>();
     private BluetoothGatt ignoredGatt;
     private final NotificationLog notifications = new NotificationLog();
     private final List<SessionSnapshot.Subscription> rearmSubscriptions = new ArrayList<>();
@@ -234,13 +235,13 @@ public class MainActivity extends Activity {
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return t;}
     private void showPage(String p) {
-        page=p; bleListHost=null; latestDetails=null; notificationSummary=null; notificationList=null; body.removeAllViews();
+        page=p; bleListHost=null; latestDetails=null; notificationSummary=null; notificationList=null; panelValues.clear(); body.removeAllViews();
         sectionNav();
-        if(p.equals("Dashboard")) dashboard(); else if(p.equals("BLE Scanner")) bleScreen(); else if(p.equals("Classic Scanner")) classicScreen(); else if(p.equals("Device Inspector")) inspector(); else if(p.equals("ESP32 Controller")) controller(); else if(p.equals("AI Assistant")) assistant(); else if(p.equals("Activity Log")) logs(); else settings();
+        if(p.equals("Dashboard")) dashboard(); else if(p.equals("BLE Scanner")) bleScreen(); else if(p.equals("Classic Scanner")) classicScreen(); else if(p.equals("Device Inspector")) inspector(); else if(p.equals("Device Panel")) panel(); else if(p.equals("ESP32 Controller")) controller(); else if(p.equals("AI Assistant")) assistant(); else if(p.equals("Activity Log")) logs(); else settings();
         status.setText(scanning?getString(R.string.status_scanning,page.toUpperCase(Locale.US)):getString(R.string.status_connection,session.status().toUpperCase(Locale.US),page.toUpperCase(Locale.US)));
     }
     private void sectionNav(){
-        String[][] rows={{"Dashboard","BLE Scanner","Classic Scanner","Device Inspector"},{"ESP32 Controller","AI Assistant","Activity Log","Settings"}};
+        String[][] rows={{"Dashboard","BLE Scanner","Classic Scanner","Device Inspector"},{"Device Panel","ESP32 Controller","AI Assistant","Activity Log"},{"Settings"}};
         for(String[] row:rows){LinearLayout line=new LinearLayout(this); for(String label:row){Button b=button(label); b.setTextSize(10); b.setPadding(dp(5),dp(7),dp(5),dp(7)); b.setOnClickListener(v->showPage(label)); LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(42),1); lp.setMargins(dp(2),dp(2),dp(2),dp(4));line.addView(b,lp);} body.addView(line);}
     }
     private Button button(String label){Button b=new Button(this); b.setText(label); b.setTextColor(CYAN); b.setAllCaps(false); b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(PANEL)); return b;}
@@ -342,6 +343,7 @@ public class MainActivity extends Activity {
         if(!BondState.isBonded(selected.bond))addButton("BOND DEVICE",this::bondSelected);
         if("BLE".equals(selected.source))addButton("HACK DEVICE",this::hackSelected);
         if(!hackReport.isEmpty())card("HACK RESULTS",hackReport.summary(),null);
+        addButton("BUILD DEVICE PANEL",()->showPage("Device Panel"));
         if("BLE".equals(selected.source))addButton(gatt==null?"CONNECT AND DISCOVER GATT":"DISCONNECT",()->{if(gatt==null)connectSelected();else disconnectGatt();});else note("This selection came from Classic discovery or the bonded-device list. GATT connection is offered only for devices observed in the BLE scanner.");
         if(gatt!=null&&connectTarget!=null&&selected!=null&&!selected.address.equals(connectTarget.address))note("GATT is connected to "+connectTarget.name+" · "+connectTarget.address+"; the services below belong to that device, not to the new selection.");
         if(gatt!=null&&gatt.getServices()!=null){for(BluetoothGattService s:gatt.getServices()){heading("SERVICE · "+s.getUuid());for(BluetoothGattCharacteristic c:s.getCharacteristics())characteristicCard(s,c);}}
@@ -354,10 +356,10 @@ public class MainActivity extends Activity {
     private final BluetoothGattCallback gattCallback=new BluetoothGattCallback(){
         @Override public void onConnectionStateChange(BluetoothGatt g,int statusCode,int newState){runOnUiThread(()->{if(g==ignoredGatt){log("Ignored the close of the link replaced for a cache refresh.");return;}boolean up=statusCode==BluetoothGatt.GATT_SUCCESS&&newState==BluetoothProfile.STATE_CONNECTED;if(!up){closeGatt(g);hackArmed=false;hackRunActive=false;log("GATT connection failure: "+GattFailures.explain(statusCode));}session.connectionStateChanged(statusCode,up);});}
         @Override public void onServicesDiscovered(BluetoothGatt g,int statusCode){runOnUiThread(()->{int services=g.getServices()==null?0:g.getServices().size();session.servicesDiscovered(statusCode);if(GattCache.looksStale(statusCode==BluetoothGatt.GATT_SUCCESS,services))refreshGattCache("discovery reported success but no services",true);else if(statusCode==BluetoothGatt.GATT_SUCCESS){rearmSubscriptions();if(hackArmed)hackReadAll();}});}
-        @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,int statusCode){byte[] v=c.getValue();runOnUiThread(()->{boolean ok=statusCode==0;if(hackRunActive)hackReport.add(c.getUuid().toString(),ok?v:null);else{toast(ok?"Read: "+hex(v):"Read failed · "+statusCode);log("Characteristic read "+c.getUuid()+": "+hex(v));}session.characteristicRead(c.getUuid().toString(),statusCode);if(hackRunActive){hackReads++;if(hackReads>=hackReadTarget){hackRunActive=false;log(TargetBrief.finished(hackReadable,hackReads)+" "+hackReport.failures()+" failed.");toast("HACK run complete · "+hackReport.size()+" value(s).");if("Device Inspector".equals(page)||"AI Assistant".equals(page))showPage(page);}}});}
+        @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,int statusCode){byte[] v=c.getValue();runOnUiThread(()->{boolean ok=statusCode==0;if(hackRunActive)hackReport.add(c.getUuid().toString(),ok?v:null);else{toast(ok?"Read: "+hex(v):"Read failed · "+statusCode);log("Characteristic read "+c.getUuid()+": "+hex(v));}session.characteristicRead(c.getUuid().toString(),statusCode);updatePanelValue(c.getUuid().toString(),ok?v:null);if(hackRunActive){hackReads++;if(hackReads>=hackReadTarget){hackRunActive=false;log(TargetBrief.finished(hackReadable,hackReads)+" "+hackReport.failures()+" failed.");toast("HACK run complete · "+hackReport.size()+" value(s).");if("Device Inspector".equals(page)||"AI Assistant".equals(page))showPage(page);}}});}
         @Override public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int statusCode){runOnUiThread(()->{toast(statusCode==0?"Write complete":"Write failed · "+statusCode);log("Characteristic write result "+c.getUuid()+" · "+statusCode);session.characteristicWrite(c.getUuid().toString(),statusCode);});}
-        @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c){byte[] copy=c.getValue()==null?new byte[0]:c.getValue().clone();runOnUiThread(()->{session.notification(c.getUuid().toString(),copy);});}
-        @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c,byte[] value){byte[] copy=value.clone();runOnUiThread(()->{session.notification(c.getUuid().toString(),copy);});}
+        @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c){byte[] copy=c.getValue()==null?new byte[0]:c.getValue().clone();runOnUiThread(()->{session.notification(c.getUuid().toString(),copy);updatePanelValue(c.getUuid().toString(),copy);});}
+        @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c,byte[] value){byte[] copy=value.clone();runOnUiThread(()->{session.notification(c.getUuid().toString(),copy);updatePanelValue(c.getUuid().toString(),copy);});}
         @Override public void onMtuChanged(BluetoothGatt g,int mtu,int status){runOnUiThread(()->session.mtuChanged(mtu,status));}
         @Override public void onDescriptorWrite(BluetoothGatt g,BluetoothGattDescriptor d,int statusCode){runOnUiThread(()->{toast("Descriptor write result: "+statusCode);UUID owner=d.getCharacteristic()==null?null:d.getCharacteristic().getUuid();session.descriptorWrite(owner==null?null:owner.toString(),statusCode);});}
     };
@@ -379,13 +381,56 @@ public class MainActivity extends Activity {
     private void latestCard(){LinearLayout c=cardShell();c.addView(text(getString(R.string.notification_latest),15,0xffe8f7fb,true));latestDetails=text(getString(R.string.notification_waiting),12,MUTED,false);latestDetails.setPadding(0,dp(5),0,0);latestDetails.setMinLines(4);latestDetails.setMaxLines(4);latestDetails.setEllipsize(TextUtils.TruncateAt.END);c.addView(latestDetails);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));body.addView(c,lp);}
     private void notificationArrived(){if(latestDetails==null)return;NotificationLog.Entry e=notifications.latest();latestDetails.setText(e==null?getString(R.string.notification_waiting):NotificationText.card(e));}
     private String hex(byte[] b){if(b==null)return "(no value)";StringBuilder s=new StringBuilder();for(byte x:b)s.append(String.format(Locale.US,"%02X ",x));return s.toString().trim();}
+    /**
+     * A control panel generated from the connected device's own characteristics, one row per
+     * actionable characteristic, with live values while the page is open. Local rules, not a model.
+     */
+    private void panel(){
+        heading("DEVICE PANEL");
+        note("Generated from the connected device's own characteristics by local rules, not a trained model. Every button maps to one GATT operation the device reports, and a write still asks for confirmation.");
+        if(selected==null){note("Select a device in a scanner first; the panel is built from its services.");addButton("GO TO BLE SCANNER",()->showPage("BLE Scanner"));return;}
+        card(selected.name,"PANEL FOR · "+selected.address+"\nBond: "+BondState.label(selected.bond)+"\nLink: "+session.status(),null);
+        addButton(gatt==null?"CONNECT AND DISCOVER GATT":"DISCONNECT",()->{if(gatt==null)connectSelected();else disconnectGatt();});
+        if(gatt==null){note("Controls appear once the device's services are discovered.");return;}
+        if(gatt.getServices()==null||gatt.getServices().isEmpty()){note("No services reported yet. If this stays empty, use REFRESH GATT CACHE in the Inspector.");return;}
+        for(BluetoothGattService s:gatt.getServices()){
+            List<DevicePanel.Control> controls=new ArrayList<>();
+            for(BluetoothGattCharacteristic c:s.getCharacteristics())controls.add(DevicePanel.control(c.getUuid().toString(),c.getProperties()));
+            if(DevicePanel.actionable(controls).isEmpty())continue;
+            heading("SERVICE · "+s.getUuid());
+            for(BluetoothGattCharacteristic c:s.getCharacteristics()){
+                DevicePanel.Control control=DevicePanel.control(c.getUuid().toString(),c.getProperties());
+                if(control.actionable())panelControl(c,control);
+            }
+        }
+    }
+    private void panelControl(BluetoothGattCharacteristic c,DevicePanel.Control control){
+        LinearLayout shell=cardShell();
+        shell.addView(text(control.label(),15,0xffe8f7fb,true));
+        TextView detail=text(control.subtitle()+"\n"+c.getUuid().toString(),12,MUTED,false);
+        detail.setPadding(0,dp(4),0,0);shell.addView(detail);
+        TextView value=text(getString(R.string.panel_value_pending),13,CYAN,false);value.setPadding(0,dp(6),0,0);shell.addView(value);
+        panelValues.put(control.characteristicUuid,value);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));body.addView(shell,lp);
+        if(control.canRead())addButton("READ "+control.label(),()->readChar(c));
+        if(control.canWrite())addButton("WRITE "+control.label()+"…",()->promptWrite(c));
+        if(control.canSubscribe())addButton((session.isSubscribed(control.characteristicUuid)?"DISABLE":"ENABLE")+" NOTIFICATIONS "+control.label(),()->toggleNotify(c));
+    }
+    /** Keeps the panel's own value line current while it is open; null means the read failed. */
+    private void updatePanelValue(String characteristicUuid,byte[] value){
+        TextView label=panelValues.get(characteristicUuid);
+        if(label==null)return;
+        if(value==null){label.setText(R.string.panel_value_failed);return;}
+        String asText=NotificationLog.text(value);
+        label.setText(getString(R.string.panel_value,asText!=null?asText:hex(value),value.length));
+    }
     private void controller(){heading("ESP32 CONTROLLER");note("Connect to your own ESP32 using Device Inspector first. No UUIDs, payloads, or commands are assumed. Configure values only from your device's documentation.");if(selected!=null)card("CURRENT SELECTION",selected.name+" · "+selected.address+"\n"+session.status(),null);else note("No device selected.");
         addButton("CHOOSE / INSPECT ESP32",()->showPage("BLE Scanner"));
         note("When connected, writable characteristics are listed with their actual observed UUIDs and properties in Device Inspector. Choose WRITE VALUE, enter bytes or UTF-8 text, review, then explicitly confirm before the write is sent.");
         if(gatt!=null&&gatt.getServices()!=null){heading("DOCUMENTED CHARACTERISTIC SHORTCUT");EditText su=edit("Service UUID (from device documentation)");EditText cu=edit("Writable characteristic UUID");EditText val=edit("Value: hex bytes or UTF-8:text");body.addView(su);body.addView(cu);body.addView(val);addButton("VALIDATE AND REVIEW CUSTOM WRITE",()->customWrite(su.getText().toString(),cu.getText().toString(),val.getText().toString()));}}
     private EditText edit(String hint){EditText e=new EditText(this);e.setSingleLine(true);e.setHint(hint);e.setHintTextColor(MUTED);e.setTextColor(0xffe8f7fb);e.setInputType(InputType.TYPE_CLASS_TEXT);return e;}
     private void customWrite(String su,String cu,String value){try{UUID sid=UUID.fromString(su.trim()),cid=UUID.fromString(cu.trim());BluetoothGattService s=gatt.getService(sid);BluetoothGattCharacteristic c=s==null?null:s.getCharacteristic(cid);if(c==null){toast("UUID not found among observed GATT services.");return;}if((c.getProperties()&(BluetoothGattCharacteristic.PROPERTY_WRITE|BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE))==0){toast("That observed characteristic is not writable.");return;}byte[] b=parseValue(value);if(b==null){toast("Value format invalid.");return;}new AlertDialog.Builder(this).setTitle("Confirm ESP32 command").setMessage("Service: "+sid+"\nCharacteristic: "+cid+"\nBytes: "+hex(b)+"\n\nSend to your authorized hardware?").setNegativeButton("Cancel",null).setPositiveButton("Send",(d,w)->writeValue(c,b)).show();}catch(Exception e){toast("Enter valid documented UUIDs and a value.");}}
-    private void assistant(){heading("LOCAL AI ASSISTANT");note("Offline, rule-based explanations; no cloud, account, or API key. Responses separate observed data from general interpretation. This is not a machine-learning model.");EditText q=edit("Ask about device, UUID, ESP32, or Bluetooth security…");q.setSingleLine(false);q.setMinLines(2);body.addView(q);addButton("ANALYZE LOCALLY",()->answer(q.getText().toString()));if(selected!=null){heading("TARGET BRIEF");note(TargetBrief.acquired(selected.name,selected.address,selected.source,selected.rssi));if("BLE".equals(selected.source))addButton("HACK DEVICE",this::hackSelected);if(!hackReport.isEmpty())card("HACK RESULTS",hackReport.summary(),null);addButton("EXPLAIN SELECTED DEVICE",()->{q.setText(R.string.assistant_selected_query);answer(q.getText().toString());});} }
+    private void assistant(){heading("LOCAL AI ASSISTANT");note("Offline, rule-based explanations; no cloud, account, or API key. Responses separate observed data from general interpretation. This is not a machine-learning model.");EditText q=edit("Ask about device, UUID, ESP32, or Bluetooth security…");q.setSingleLine(false);q.setMinLines(2);body.addView(q);addButton("ANALYZE LOCALLY",()->answer(q.getText().toString()));if(selected!=null){heading("TARGET BRIEF");note(TargetBrief.acquired(selected.name,selected.address,selected.source,selected.rssi));if("BLE".equals(selected.source))addButton("HACK DEVICE",this::hackSelected);if(!hackReport.isEmpty())card("HACK RESULTS",hackReport.summary(),null);addButton("BUILD DEVICE PANEL",()->showPage("Device Panel"));addButton("EXPLAIN SELECTED DEVICE",()->{q.setText(R.string.assistant_selected_query);answer(q.getText().toString());});} }
     private void answer(String query){StringBuilder out=new StringBuilder();out.append("OBSERVED FACTS\n");if(selected==null)out.append("No device is selected. No device-specific facts are available.\n");else{out.append("Selected: ").append(selected.name).append(" (source ").append(selected.source).append("). Address: ").append(selected.address).append(". RSSI: ").append(selected.rssi==0?"not reported":selected.rssi+" dBm").append(". Advertised services: ").append(selected.services.isEmpty()?"none reported":selected.services).append(".\n");if(gatt!=null&&gatt.getServices()!=null){out.append("GATT services discovered: ").append(gatt.getServices().size()).append(".\n");for(BluetoothGattService s:gatt.getServices()){out.append("• ").append(s.getUuid()).append(" — ");List<String> chars=new ArrayList<>();for(BluetoothGattCharacteristic c:s.getCharacteristics())chars.add(c.getUuid()+" ["+properties(c)+"]");out.append(chars.isEmpty()?"no characteristics":"characteristics: "+join(chars,"; ")).append("\n");}}else out.append("GATT connection not established; GATT services are unknown.\n");}
         out.append("\nGENERAL INTERPRETATION\n");String lower=query.toLowerCase(Locale.US);if(lower.contains("uuid")||lower.contains("service")||lower.contains("characteristic")){out.append("A UUID identifies a service or attribute, but a UUID alone does not prove its meaning. Standard Bluetooth SIG UUIDs can be looked up in official assigned-number documentation; vendor-specific 128-bit UUID meanings require the manufacturer's/firmware documentation. Properties shown by Android are observed access capabilities, not proof of authorization or encryption.\n");}else if(lower.contains("security")||lower.contains("weak")||lower.contains("secure")){out.append("Security review: this app reports only observable properties. Check whether sensitive characteristics require authenticated encrypted pairing, whether writes are validated by firmware, whether secrets are absent from advertisements, and whether debug interfaces are disabled in production. A passive scan cannot establish that a link is secure or insecure.\n");}else if(lower.contains("esp32")||lower.contains("led")||lower.contains("sensor")||lower.contains("communicat")){out.append("For an ESP32, configure a documented GATT service and characteristic in firmware, define an explicit payload format (endianness, units, ranges), then select the device, connect, inspect its live services, and use Read or confirmed Write. The ESP32 firmware must implement the matching UUID and safely validate commands; this app does not assume a default UUID or command.\n");}else{out.append("Bluetooth Low Energy advertisements are broadcast metadata. The name, address, RSSI and advertised UUIDs above are only what Android observed. RSSI varies with distance, antenna orientation, and obstacles; missing fields are unknown, not evidence that a device lacks a feature.\n");}
         out.append("\nINFERENCE LIMIT\nThis local helper uses simple rules and general Bluetooth knowledge. It does not identify unknown vendor devices reliably, inspect unobserved firmware, or claim a vulnerability without evidence.");card("LOCAL ANALYSIS",out.toString(),null);log("Local assistant analysis run.");}

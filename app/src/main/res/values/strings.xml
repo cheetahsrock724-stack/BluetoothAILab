@@ -5,6 +5,9 @@
     <string name="assistant_selected_query">Explain selected device and available services</string>
     <string name="notification_empty">No notification values yet. Enable notifications on a characteristic above; incoming values are listed here and included in CSV/JSON exports.</string>
     <string name="notification_latest">LATEST VALUE</string>
+    <string name="panel_value_pending">value · —</string>
+    <string name="panel_value_failed">value · read failed</string>
+    <string name="panel_value">value · %1$s (%2$d B)</string>
     <string name="notification_waiting">Waiting for the first value…</string>
     <plurals name="notification_summary">
         <item quantity="one">%1$d value this session (newest first, showing up to %2$d of %3$d kept).</item>
