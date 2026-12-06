@@ -19,6 +19,7 @@ import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
 import android.content.IntentFilter;
+import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
 import android.net.Uri;
@@ -50,6 +51,8 @@ import java.util.UUID;
 public class MainActivity extends Activity {
     private static final int REQ_PERMS = 42;
     private static final int REQ_ENABLE = 43;
+    private static final String PREFS = "bluetoothailab";
+    private static final String KEY_PERMISSIONS_ASKED = "permissions_asked";
     private final int BG = 0xff070b10, PANEL = 0xff101922, CYAN = 0xff00d5e8, MAGENTA = 0xffff2d78, MUTED = 0xff9db0be;
     private LinearLayout root, body, header;
     private TextView status;
@@ -74,6 +77,7 @@ public class MainActivity extends Activity {
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
+        askedPermissions=getPreferences().getBoolean(KEY_PERMISSIONS_ASKED,false);
         BluetoothManager manager=(BluetoothManager)getSystemService(BLUETOOTH_SERVICE); adapter=manager==null?null:manager.getAdapter();
         buildShell(); showPage("Dashboard"); initialized=true; log("App opened; Bluetooth actions are foreground-only.");
     }
@@ -124,9 +128,11 @@ public class MainActivity extends Activity {
         for(String p:requiredPermissions())if(!has(p))missing.add(p);
         if(missing.isEmpty())return;
         if(permissionsBlocked()){showPermissionBlocked();return;}
-        askedPermissions=true;
+        markPermissionsAsked();
         requestPermissions(missing.toArray(new String[0]),REQ_PERMS);
     }
+    private SharedPreferences getPreferences(){return getSharedPreferences(PREFS,MODE_PRIVATE);}
+    private void markPermissionsAsked(){askedPermissions=true;getPreferences().edit().putBoolean(KEY_PERMISSIONS_ASKED,true).apply();}
     private String permissionRationaleText(){return Build.VERSION.SDK_INT>=31?"Android needs the Nearby devices permissions (BLUETOOTH_SCAN and BLUETOOTH_CONNECT) before this app can scan for real BLE and Classic devices, show their names and addresses, or connect to a device you select.":"Android 6–11 returns BLE and Classic scan results only to apps with foreground location access, so ACCESS_FINE_LOCATION is required for scanning on this device. This app never requests location on Android 12 or newer.";}
     private void showPermissionBlocked(){log("Bluetooth permission is blocked; waiting for the user to allow it in Android settings.");new AlertDialog.Builder(this).setTitle("Bluetooth permission blocked").setMessage(permissionRationaleText()+"\n\nAndroid will not show the permission prompt again until you allow it in Settings. Open this app's settings, choose Permissions, and allow the Bluetooth permission.").setNegativeButton("Not now",null).setPositiveButton("Open app settings",(d,w)->openAppSettings()).show();}
     private void openAppSettings(){try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception e){toast("Android settings could not be opened.");log("Could not open app settings: "+e.getMessage());}}
