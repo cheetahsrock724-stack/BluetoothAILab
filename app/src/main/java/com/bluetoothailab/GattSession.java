@@ -21,6 +21,10 @@ public final class GattSession {
     public static final int DEFAULT_MTU = 23;
     public static final int MAX_MTU = 517;
 
+    /** Values mirror BluetoothGatt.CONNECTION_PRIORITY_HIGH and BluetoothDevice.PHY_LE_2M. */
+    public static final int CONNECTION_PRIORITY_HIGH = 1;
+    public static final int PHY_LE_2M = 2;
+
     /** Retries after an unexpected drop, so a flaky link gets a few chances and then gives up. */
     public static final int MAX_RECONNECT_ATTEMPTS = 2;
     public static final long RECONNECT_DELAY_MS = 2000;
@@ -54,6 +58,8 @@ public final class GattSession {
     private final long connectTimeoutMs;
     private boolean connected;
     private boolean userDisconnected;
+    private boolean highPriorityRequested;
+    private boolean twoMPhyRequested;
     private int mtu = DEFAULT_MTU;
     private int reconnectAttempts;
     private String status = "Not connected";
@@ -108,6 +114,8 @@ public final class GattSession {
 
     /** Starts a user-initiated session: first attempt now, then bounded retries if it fails. */
     public void connect() {
+        highPriorityRequested = false;
+        twoMPhyRequested = false;
         userDisconnected = false;
         retryPending = false;
         reconnectAttempts = 0;
@@ -116,6 +124,16 @@ public final class GattSession {
         status = "Connecting…";
         listener.onStateChanged();
         startAttempt(false);
+    }
+
+    /**
+     * Asks for a high-priority link and, where Android supports it, the 2M PHY. Neither is required
+     * for the session to work, so a refused request is logged and the read/write path continues.
+     * Kept off the serialized operation queue: these are link settings, not GATT requests.
+     */
+    private void requestTuning() {
+        highPriorityRequested = transport.requestConnectionPriority(CONNECTION_PRIORITY_HIGH);
+        twoMPhyRequested = transport.requestPhy(PHY_LE_2M, PHY_LE_2M);
     }
 
     /** From onConnectionStateChange: a non-zero status is an error, otherwise connectedNow is the state. */
@@ -156,6 +174,7 @@ public final class GattSession {
             mtu = DEFAULT_MTU;
             status = "Connected · negotiating MTU";
             listener.onLog("connected; requesting MTU.");
+            requestTuning();
             enqueue("mtu", null, "request mtu " + MAX_MTU, new Runnable() {
                 @Override
                 public void run() {
@@ -290,6 +309,16 @@ public final class GattSession {
             }
         }
         listener.onLog("Ignored unmatched descriptor result for " + shortUuid(ownerCharacteristicUuid) + ".");
+    }
+
+    /** True when the connected link accepted a high-priority request. */
+    public boolean isHighPriorityRequested() {
+        return highPriorityRequested;
+    }
+
+    /** True when the stack accepted a 2M PHY preference; older Android versions cannot. */
+    public boolean isTwoMPhyRequested() {
+        return twoMPhyRequested;
     }
 
     /** True while an automatic reconnect is scheduled, or a retried attempt is in flight. */

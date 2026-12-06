@@ -123,6 +123,31 @@ final class AndroidGattTransport implements GattTransport {
         }
     }
 
+    @Override
+    public boolean requestConnectionPriority(int priority) {
+        try {
+            return gatt != null && gatt.requestConnectionPriority(priority);
+        } catch (SecurityException e) {
+            return false;
+        }
+    }
+
+    @Override
+    public boolean requestPhy(int txPhy, int rxPhy) {
+        if (Build.VERSION.SDK_INT < 26) {
+            return false;
+        }
+        try {
+            if (gatt == null) {
+                return false;
+            }
+            gatt.setPreferredPhy(txPhy, rxPhy, 0);
+            return true;
+        } catch (SecurityException e) {
+            return false;
+        }
+    }
+
     private BluetoothGattCharacteristic characteristic(String characteristicUuid) {
         if (gatt == null) {
             return null;

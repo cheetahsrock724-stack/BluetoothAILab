@@ -23,4 +23,17 @@ public interface GattTransport {
     boolean setNotificationsEnabled(String characteristicUuid, boolean enabled);
 
     boolean writeClientConfiguration(String characteristicUuid, byte[] value);
+
+    /**
+     * Asks Android for a connection priority (0 balanced, 1 high, 2 low power). Optional: a fake
+     * transport, or a stack that cannot tune the link, returns false and the session logs that.
+     */
+    default boolean requestConnectionPriority(int priority) {
+        return false;
+    }
+
+    /** Asks for a preferred LE PHY (1 = 1M, 2 = 2M). Optional, as above. */
+    default boolean requestPhy(int txPhy, int rxPhy) {
+        return false;
+    }
 }

@@ -1,0 +1,52 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="nav_dashboard">PANEL</string>
+    <string name="nav_scanner">ESCÁNER BLE</string>
+    <string name="nav_classic">CLÁSICO</string>
+    <string name="nav_inspector">INSPECTOR</string>
+    <string name="nav_panel">PANEL</string>
+    <string name="nav_esp32">ESP32</string>
+    <string name="nav_assistant">ASISTENTE</string>
+    <string name="nav_log">REGISTRO</string>
+    <string name="nav_settings">AJUSTES</string>
+
+    <string name="heading_dashboard">PANEL DE CAMPO</string>
+    <string name="heading_scanner">ESCÁNER BLE</string>
+    <string name="heading_classic">BLUETOOTH CLÁSICO</string>
+    <string name="heading_inspector">INSPECTOR DE DISPOSITIVOS</string>
+    <string name="heading_panel">PANEL DEL DISPOSITIVO</string>
+    <string name="heading_esp32">CONTROLADOR ESP32</string>
+    <string name="heading_assistant">ASISTENTE LOCAL</string>
+    <string name="heading_log">REGISTRO DE ACTIVIDAD</string>
+    <string name="heading_settings">AJUSTES Y PERMISOS</string>
+
+    <string name="cd_nav_open">Abrir %1$s</string>
+    <string name="cd_status">Estado: %1$s</string>
+    <string name="cd_device">%1$s, %2$s, señal %3$s</string>
+
+    <string name="assistant_selected_query">Explicar el dispositivo seleccionado y los servicios disponibles</string>
+    <string name="notification_empty">Aún no hay valores de notificación. Activa las notificaciones en una característica; los valores entrantes aparecen aquí y se incluyen en las exportaciones CSV/JSON.</string>
+    <string name="notification_latest">ÚLTIMO VALOR</string>
+    <string name="panel_value_pending">valor · —</string>
+    <string name="panel_value_failed">valor · lectura fallida</string>
+    <string name="panel_value">valor · %1$s (%2$d B)</string>
+    <string name="notification_waiting">Esperando el primer valor…</string>
+    <string name="notification_trend_empty">Aún no hay valores de notificación; un valor de 1, 2 o 4 bytes se dibuja cuando llega.</string>
+    <string name="notification_trend_no_numeric">(sin valores numéricos)</string>
+    <string name="notification_trend">%1$s\n%2$s\n%3$s</string>
+    <plurals name="notification_summary">
+        <item quantity="one">%1$d valor en esta sesión (más recientes primero, mostrando hasta %2$d de %3$d guardados).</item>
+        <item quantity="other">%1$d valores en esta sesión (más recientes primero, mostrando hasta %2$d de %3$d guardados).</item>
+        <item quantity="many">%1$d valores en esta sesión (más recientes primero, mostrando hasta %2$d de %3$d guardados).</item>
+    </plurals>
+
+    <string name="action_diagnostics">EJECUTAR DIAGNÓSTICO</string>
+    <string name="action_self_check">AUTOVERIFICACIÓN DE SESIÓN</string>
+    <string name="action_recent_on">DISPOSITIVOS RECIENTES: SÍ · %1$d</string>
+    <string name="action_recent_off">DISPOSITIVOS RECIENTES: NO</string>
+    <string name="action_clear_recent">BORRAR DISPOSITIVOS RECIENTES</string>
+    <string name="action_reference">BUSCAR REFERENCIA SIG</string>
+    <string name="action_stream">GUARDAR FLUJO DE NOTIFICACIONES…</string>
+    <string name="action_sample_rssi">MEDIR RSSI CONECTADO</string>
+    <string name="action_set_up">CONFIGURAR BLUETOOTH</string>
+</resources>

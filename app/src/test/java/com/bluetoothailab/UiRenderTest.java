@@ -1,5 +1,6 @@
 package com.bluetoothailab;
 
+import android.content.Context;
 import android.graphics.Bitmap;
 import android.graphics.Canvas;
 import android.view.View;
@@ -52,11 +53,19 @@ public class UiRenderTest {
         renderPage(activity, "BLE Scanner", "04-scanner");
         renderPage(activity, "Activity Log", "05-log");
         renderPage(activity, "Settings", "06-settings");
+        assertHasText(activity, "body", "RUN DIAGNOSTICS");
+        assertHasText(activity, "body", "RUN SESSION SELF-CHECK");
+        assertHasText(activity, "body", "RECENT DEVICES: ON");
         renderPage(activity, "AI Assistant", "07-assistant");
+        assertHasText(activity, "body", "SEARCH SIGNAL REFERENCE");
+        assertHasText(activity, "body", "OFFLINE SIGNAL REFERENCE");
         renderPage(activity, "Classic Scanner", "10-classic");
         addFakeBleDevice(activity, "A4:CF:12:34:56:78", "BtAILab Buds", -54, "0000180f-0000-1000-8000-00805f9b34fb, 0000110b-0000-1000-8000-00805f9b34fb");
         addFakeBleDevice(activity, "7C:2A:31:0B:9E:41", "(name not advertised)", -88, "0000fe9f-0000-1000-8000-00805f9b34fb");
         renderPage(activity, "BLE Scanner", "12-scanner-rows");
+        assertHasText(activity, "body", "HIDE UNNAMED: OFF");
+        assertHasText(activity, "body", "SIGNAL");
+        assertHasText(activity, "bleListHost", "BtAILab Buds");
         assertOnlyAudioCardsOfferATone(activity, "bleListHost", 1);
         // Taller than a phone so the whole result card, including its tone action, is visible.
         renderPage(activity, "BLE Scanner", "17-scanner-tone-action", 1080, 3300);
@@ -64,6 +73,49 @@ public class UiRenderTest {
         addPairedDevices(activity);
         renderPage(activity, "Classic Scanner", "18-classic-paired-tone", 1080, 3300);
         assertOnlyAudioCardsOfferATone(activity, "body", 2);
+    }
+
+    /** An opt-in remembered device must be visible on the Dashboard across an app start. */
+    @Test
+    public void rememberedDevicesAppearOnDashboard() throws Exception {
+        android.content.SharedPreferences prefs = org.robolectric.RuntimeEnvironment.getApplication()
+                .getSharedPreferences("bluetoothailab", Context.MODE_PRIVATE);
+        RecentDevices devices = new RecentDevices();
+        devices.add(new RecentDevices.Entry("BtAILab Buds", "A4:CF:12:34:56:78", "BLE",
+                -54, System.currentTimeMillis(), BondState.NONE));
+        prefs.edit().putString("recent_devices", devices.encode()).putBoolean("remember_recent", true).apply();
+        try {
+            ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+            MainActivity activity = controller.get();
+            render(activity, "24-recent-dashboard");
+            assertHasText(activity, "body", "RECENTLY SEEN");
+            assertHasText(activity, "body", "BtAILab Buds");
+        } finally {
+            prefs.edit().clear().apply();
+        }
+    }
+
+    private void assertHasText(MainActivity activity, String hostField, String expected) throws Exception {
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField(hostField);
+        field.setAccessible(true);
+        assertTrue("missing \"" + expected + "\" in " + hostField,
+                hasText((View) field.get(activity), expected));
+    }
+
+    private boolean hasText(View view, String expected) {
+        if (view instanceof android.widget.TextView
+                && ((android.widget.TextView) view).getText().toString().contains(expected)) {
+            return true;
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (hasText(group.getChildAt(i), expected)) {
+                    return true;
+                }
+            }
+        }
+        return false;
     }
 
     /** Only cards the class or UUIDs mark as audio offer their own tone action. */

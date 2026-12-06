@@ -1,6 +1,10 @@
 package com.bluetoothailab;
 
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
 import java.util.HashMap;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
@@ -678,6 +682,83 @@ public final class GattNames {
     public static String descriptorName(String uuid) {
         String key = key(uuid);
         return key == null ? null : DESCRIPTORS.get(key);
+    }
+
+    /** One entry in the offline reference: what it is, its short UUID and its SIG name. */
+    public static final class Entry {
+        public final String kind;
+        public final String uuid;
+        public final String name;
+
+        public Entry(String kind, String uuid, String name) {
+            this.kind = kind;
+            this.uuid = uuid;
+            this.name = name;
+        }
+
+        public String describe() {
+            return kind + " · " + uuid + " · " + name;
+        }
+    }
+
+    /**
+     * Searches the curated tables by name or short UUID, best match first. Used by the Assistant's
+     * offline reference; a blank query returns nothing rather than the whole table.
+     */
+    public static List<Entry> search(String query, int limit) {
+        String q = query == null ? "" : query.trim().toLowerCase(Locale.ROOT);
+        if (q.startsWith("0x")) {
+            q = q.substring(2);
+        }
+        List<Entry> found = new ArrayList<>();
+        if (q.isEmpty()) {
+            return found;
+        }
+        collect(found, SERVICES, "SERVICE", q);
+        collect(found, CHARACTERISTICS, "CHARACTERISTIC", q);
+        collect(found, DESCRIPTORS, "DESCRIPTOR", q);
+        final String needle = q;
+        Collections.sort(found, new Comparator<Entry>() {
+            @Override
+            public int compare(Entry a, Entry b) {
+                int byScore = Integer.compare(score(a, needle), score(b, needle));
+                if (byScore != 0) {
+                    return byScore;
+                }
+                int byKind = Integer.compare(kindOrder(a.kind), kindOrder(b.kind));
+                return byKind != 0 ? byKind : a.uuid.compareTo(b.uuid);
+            }
+        });
+        int max = limit <= 0 ? 20 : limit;
+        return new ArrayList<>(found.subList(0, Math.min(max, found.size())));
+    }
+
+    private static void collect(List<Entry> out, Map<String, String> table, String kind, String query) {
+        for (Map.Entry<String, String> row : table.entrySet()) {
+            if (row.getKey().startsWith(query) || row.getValue().toLowerCase(Locale.ROOT).contains(query)) {
+                out.add(new Entry(kind, row.getKey(), row.getValue()));
+            }
+        }
+    }
+
+    private static int score(Entry entry, String query) {
+        if (entry.uuid.equals(query)) {
+            return 0;
+        }
+        if (entry.uuid.startsWith(query)) {
+            return 1;
+        }
+        if (entry.name.toLowerCase(Locale.ROOT).startsWith(query)) {
+            return 2;
+        }
+        return 3;
+    }
+
+    private static int kindOrder(String kind) {
+        if ("SERVICE".equals(kind)) {
+            return 0;
+        }
+        return "CHARACTERISTIC".equals(kind) ? 1 : 2;
     }
 
     private static String key(String uuid) {

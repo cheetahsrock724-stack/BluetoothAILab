@@ -7,8 +7,45 @@
     <string name="panel_value_failed">value · read failed</string>
     <string name="panel_value">value · %1$s (%2$d B)</string>
     <string name="notification_waiting">Waiting for the first value…</string>
+    <string name="notification_trend_empty">No notification values yet; a 1, 2 or 4-byte reading is charted once it arrives.</string>
+    <string name="notification_trend_no_numeric">(no numeric values)</string>
+    <string name="notification_trend">%1$s\n%2$s\n%3$s</string>
     <plurals name="notification_summary">
         <item quantity="one">%1$d value this session (newest first, showing up to %2$d of %3$d kept).</item>
         <item quantity="other">%1$d values this session (newest first, showing up to %2$d of %3$d kept).</item>
     </plurals>
+
+    <string name="nav_dashboard">DASHBOARD</string>
+    <string name="nav_scanner">BLE SCANNER</string>
+    <string name="nav_classic">CLASSIC</string>
+    <string name="nav_inspector">INSPECTOR</string>
+    <string name="nav_panel">PANEL</string>
+    <string name="nav_esp32">ESP32</string>
+    <string name="nav_assistant">ASSISTANT</string>
+    <string name="nav_log">LOG</string>
+    <string name="nav_settings">SETTINGS</string>
+
+    <string name="heading_dashboard">FIELD DASHBOARD</string>
+    <string name="heading_scanner">BLE SCANNER</string>
+    <string name="heading_classic">CLASSIC BLUETOOTH</string>
+    <string name="heading_inspector">DEVICE INSPECTOR</string>
+    <string name="heading_panel">DEVICE PANEL</string>
+    <string name="heading_esp32">ESP32 CONTROLLER</string>
+    <string name="heading_assistant">LOCAL AI ASSISTANT</string>
+    <string name="heading_log">ACTIVITY LOG</string>
+    <string name="heading_settings">SETTINGS &amp; PERMISSIONS</string>
+
+    <string name="cd_nav_open">Open %1$s</string>
+    <string name="cd_status">Status: %1$s</string>
+    <string name="cd_device">%1$s, %2$s, signal %3$s</string>
+
+    <string name="action_diagnostics">RUN DIAGNOSTICS</string>
+    <string name="action_self_check">RUN SESSION SELF-CHECK</string>
+    <string name="action_recent_on">RECENT DEVICES: ON · %1$d</string>
+    <string name="action_recent_off">RECENT DEVICES: OFF</string>
+    <string name="action_clear_recent">CLEAR RECENT DEVICES</string>
+    <string name="action_reference">SEARCH SIGNAL REFERENCE</string>
+    <string name="action_stream">SAVE NOTIFICATION STREAM…</string>
+    <string name="action_sample_rssi">SAMPLE CONNECTED RSSI</string>
+    <string name="action_set_up">SET UP BLUETOOTH</string>
 </resources>
