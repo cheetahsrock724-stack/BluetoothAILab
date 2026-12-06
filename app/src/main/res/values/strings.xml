@@ -397,4 +397,6 @@ Link: %3$s</string>
     <string name="ai_explain_hack">EXPLAIN HACK RESULTS</string>
     <string name="ai_explain_hack_query">Explain the AI hack results</string>
     <string name="ai_hack_dialog_title">AI HACK · %1$s</string>
+    <string name="audio_last_tone">LAST TONE</string>
+    <string name="audio_not_played">Test tone has not run yet.</string>
 </resources>

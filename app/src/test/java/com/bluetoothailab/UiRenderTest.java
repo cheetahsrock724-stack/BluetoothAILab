@@ -162,6 +162,109 @@ public class UiRenderTest {
         assertHasText(activity, "body", "AI HACK");
     }
 
+    /**
+     * Starts AI HACK from the assistant page, confirms the authorization dialog, and feeds one
+     * characteristic read back through the real callback. The result must return to the assistant,
+     * not the Inspector.
+     */
+    @Test
+    public void assistantHackReturnsResultsToAssistant() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        org.robolectric.Shadows.shadowOf(activity.getApplication())
+                .grantPermissions(android.Manifest.permission.BLUETOOTH_SCAN,
+                        android.Manifest.permission.BLUETOOTH_CONNECT);
+        org.robolectric.Shadows.shadowOf(android.bluetooth.BluetoothAdapter.getDefaultAdapter()).setEnabled(true);
+        selectFakeDevice(activity);
+        attachFakeGatt(activity);
+        makeSessionConnected(activity);
+        renderPage(activity, "AI Assistant", "39-assistant-before-hack", 1080, 4200);
+        android.widget.Button action = findButton(activity, "RUN AUTHORIZED AI HACK");
+        assertNotNull("assistant must offer the AI HACK action", action);
+        action.performClick();
+
+        android.app.AlertDialog dialog = org.robolectric.shadows.ShadowAlertDialog.getLatestAlertDialog();
+        assertNotNull("AI HACK must ask for authorization", dialog);
+        android.widget.Button confirm = dialog.getButton(android.content.DialogInterface.BUTTON_POSITIVE);
+        assertNotNull("authorization dialog must have a confirm action", confirm);
+        confirm.performClick();
+        org.robolectric.shadows.ShadowLooper.idleMainLooper();
+
+        android.bluetooth.BluetoothGatt gatt = (android.bluetooth.BluetoothGatt)
+                field(activity, "gatt");
+        android.bluetooth.BluetoothGattCharacteristic serial =
+                gatt.getServices().get(0).getCharacteristics().get(0);
+        serial.setValue(new byte[]{0x31, 0x32, 0x33});
+        android.bluetooth.BluetoothGattCallback callback = (android.bluetooth.BluetoothGattCallback)
+                field(activity, "gattCallback");
+        callback.onCharacteristicRead(gatt, serial, 0);
+        org.robolectric.shadows.ShadowLooper.idleMainLooper();
+
+        assertEquals("AI Assistant", field(activity, "page"));
+        assertHasText(activity, "body", "HACK RESULTS");
+        assertHasText(activity, "body", "Values: 1");
+        assertHasText(activity, "body", "Serial Number");
+        assertHasText(activity, "body", "EXPLAIN HACK RESULTS");
+        renderPage(activity, "AI Assistant", "40-assistant-hack-results", 1080, 4600);
+    }
+
+    /** The AUDIO ROUTES card must show a failed AudioTrack instead of claiming phone-speaker playback. */
+    @Test
+    public void failedToneIsShownInAudioRoutesCard() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        selectFakeDevice(activity);
+        setField(activity, "lastToneRoute",
+                ToneReport.failure("AudioTrack write returned 0 of 139356 samples"));
+        renderPage(activity, "Device Inspector", "38-tone-failure", 1080, 3300);
+        assertHasText(activity, "body", "LAST TONE");
+        assertHasText(activity, "body", "test tone failed");
+        assertHasText(activity, "body", "AudioTrack write returned 0 of 139356 samples");
+    }
+
+    private Object field(MainActivity activity, String name) throws Exception {
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField(name);
+        field.setAccessible(true);
+        return field.get(activity);
+    }
+
+    private void setField(MainActivity activity, String name, Object value) throws Exception {
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField(name);
+        field.setAccessible(true);
+        field.set(activity, value);
+    }
+
+    /** Makes the real session accept reads through the synthetic GATT link used by the harness. */
+    private void makeSessionConnected(MainActivity activity) throws Exception {
+        android.bluetooth.BluetoothGatt gatt = (android.bluetooth.BluetoothGatt) field(activity, "gatt");
+        AndroidGattTransport transport = (AndroidGattTransport) field(activity, "transport");
+        transport.setGatt(gatt);
+        GattSession session = (GattSession) field(activity, "session");
+        java.lang.reflect.Field connected = GattSession.class.getDeclaredField("connected");
+        connected.setAccessible(true);
+        connected.setBoolean(session, true);
+        java.lang.reflect.Field status = GattSession.class.getDeclaredField("status");
+        status.setAccessible(true);
+        status.set(session, "Connected · GATT services discovered");
+    }
+
+    private android.widget.Button findButton(MainActivity activity, String label) throws Exception {
+        return findButtonIn((View) field(activity, "body"), label);
+    }
+
+    private android.widget.Button findButtonIn(View view, String label) {
+        if (view instanceof android.widget.Button
+                && ((android.widget.Button) view).getText().toString().contains(label)) {
+            return (android.widget.Button) view;
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                android.widget.Button found = findButtonIn(group.getChildAt(i), label);
+                if (found != null) return found;
+            }
+        }
+        return null;
+    }
+
     /** Mirrors the service/characteristic shape Android reports after discovery, without a radio. */
     private void attachFakeGatt(MainActivity activity) throws Exception {
         android.bluetooth.BluetoothDevice device = android.bluetooth.BluetoothAdapter.getDefaultAdapter()

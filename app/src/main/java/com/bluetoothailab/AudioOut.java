@@ -28,6 +28,31 @@ final class AudioOut {
         void onRoute(String route);
     }
 
+    /** One AudioTrack attempt: whether playback started, the route, or why it failed. */
+    private static final class Attempt {
+        final AudioDeviceInfo device;
+        final String failure;
+        final boolean started;
+
+        private Attempt(AudioDeviceInfo device, String failure, boolean started) {
+            this.device = device;
+            this.failure = failure;
+            this.started = started;
+        }
+
+        static Attempt skipped() {
+            return new Attempt(null, null, false);
+        }
+
+        static Attempt played(AudioDeviceInfo device) {
+            return new Attempt(device, null, true);
+        }
+
+        static Attempt failed(String failure) {
+            return new Attempt(null, failure, false);
+        }
+    }
+
     private static final AudioManager.OnAudioFocusChangeListener FOCUS =
             new AudioManager.OnAudioFocusChangeListener() {
                 @Override public void onAudioFocusChange(int focusChange) {
@@ -92,26 +117,44 @@ final class AudioOut {
         int previousMode = manager == null ? AudioManager.MODE_NORMAL : manager.getMode();
         try {
             AudioDeviceInfo media = mediaOutput(manager, target);
-            AudioDeviceInfo played = media == null ? null : playOn(media, AudioAttributes.USAGE_MEDIA);
+            Attempt mediaAttempt = media == null ? Attempt.skipped()
+                    : playOn(media, AudioAttributes.USAGE_MEDIA);
+            AudioDeviceInfo played = mediaAttempt.device;
+            boolean started = mediaAttempt.started;
+            String failure = mediaAttempt.failure;
             if (isHeadset(played)) {
                 return route(played) + volume(manager);
             }
             AudioDeviceInfo sco = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, target);
             if (sco != null && startSco(manager, sco, previousMode)) {
-                AudioDeviceInfo scoPlayed = playOn(sco, AudioAttributes.USAGE_VOICE_COMMUNICATION);
+                Attempt scoAttempt = playOn(sco, AudioAttributes.USAGE_VOICE_COMMUNICATION);
                 stopSco(manager, previousMode);
-                if (isHeadset(scoPlayed)) {
-                    return route(scoPlayed) + volume(manager);
+                started |= scoAttempt.started;
+                if (scoAttempt.failure != null) {
+                    failure = scoAttempt.failure;
+                }
+                if (isHeadset(scoAttempt.device)) {
+                    return route(scoAttempt.device) + volume(manager);
                 }
                 if (played == null) {
-                    played = scoPlayed;
+                    played = scoAttempt.device;
                 }
             }
-            if (played == null) {
-                played = playOn(null, AudioAttributes.USAGE_MEDIA);
+            if (played == null && !started) {
+                Attempt fallback = playOn(null, AudioAttributes.USAGE_MEDIA);
+                started |= fallback.started;
+                if (fallback.failure != null) {
+                    failure = fallback.failure;
+                }
+                played = fallback.device;
             }
-            String where = played == null ? AudioRoute.kind(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
-                    : route(played);
+            if (played == null) {
+                if (started) {
+                    return "audio output · route not reported" + volume(manager);
+                }
+                return ToneReport.failure(failure) + volume(manager);
+            }
+            String where = route(played);
             if (target != null) {
                 where = where + " · no Bluetooth audio route to this device";
             }
@@ -257,7 +300,7 @@ final class AudioOut {
      * not start. {@code getRoutedDevice} only exists from Android 7, so an older platform reports
      * the route it asked for instead of claiming a verified one.
      */
-    private AudioDeviceInfo playOn(AudioDeviceInfo preferred, int usage) {
+    private Attempt playOn(AudioDeviceInfo preferred, int usage) {
         short[] samples = TonePlayer.render();
         AudioTrack track = null;
         try {
@@ -279,26 +322,29 @@ final class AudioOut {
             }
             int written = track.write(samples, 0, samples.length);
             if (written < samples.length) {
-                return null;
+                return Attempt.failed("AudioTrack write returned " + written + " of " + samples.length + " samples");
             }
             track.play();
             Thread.sleep(TonePlayer.durationMs() + 250);
-            if (Build.VERSION.SDK_INT >= 24) {
-                return track.getRoutedDevice();
-            }
-            return preferred;
+            AudioDeviceInfo routed = Build.VERSION.SDK_INT >= 24 ? track.getRoutedDevice() : preferred;
+            return Attempt.played(routed);
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
-            return null;
+            return Attempt.failed("AudioTrack playback interrupted");
         } catch (RuntimeException e) {
-            return null;
+            String message = e.getMessage();
+            return Attempt.failed("AudioTrack " + e.getClass().getSimpleName()
+                    + (message == null || message.isEmpty() ? "" : " · " + message));
         } finally {
             if (track != null) {
                 try {
                     track.stop();
                 } catch (IllegalStateException ignored) {
                 }
-                track.release();
+                try {
+                    track.release();
+                } catch (RuntimeException ignored) {
+                }
             }
         }
     }

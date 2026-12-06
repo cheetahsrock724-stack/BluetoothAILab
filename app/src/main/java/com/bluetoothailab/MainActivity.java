@@ -123,6 +123,7 @@ public class MainActivity extends Activity {
     private LinearLayout notificationList;
     private boolean emphasisUsed;
     private TextView soundDetails;
+    private TextView soundToneDetails;
     private TextView notificationTrend;
     private boolean refreshPending;
     private RecentDevices recentDevices = new RecentDevices();
@@ -342,7 +343,7 @@ public class MainActivity extends Activity {
     private TextView text(String s,int size,int color,boolean bold){return Ui.label(this,s,color,size,0f,bold);}
     private void showPage(String p) {
         String previous=page; int previousScroll=scroll==null?0:scroll.getScrollY();
-        page=p; bleListHost=null; bleCount=null; latestDetails=null; notificationSummary=null; notificationStatsLine=null; notificationTrend=null; notificationList=null; panelValues.clear(); body.removeAllViews(); emphasisUsed=false; soundDetails=null; radar=null; scanDuration=null; heroCount=null; heroMix=null;
+        page=p; bleListHost=null; bleCount=null; latestDetails=null; notificationSummary=null; notificationStatsLine=null; notificationTrend=null; notificationList=null; panelValues.clear(); body.removeAllViews(); emphasisUsed=false; soundDetails=null; soundToneDetails=null; radar=null; scanDuration=null; heroCount=null; heroMix=null;
         sectionNav();
         if(p.equals("Dashboard")) dashboard(); else if(p.equals("BLE Scanner")) bleScreen(); else if(p.equals("Classic Scanner")) classicScreen(); else if(p.equals("Devices")) devicesPage(); else if(p.equals("Device Inspector")) inspector(); else if(p.equals("Device Panel")) panel(); else if(p.equals("ESP32 Controller")) controller(); else if(p.equals("AI Assistant")) assistant(); else if(p.equals("Security Audit")) securityAudit(); else if(p.equals("Activity Log")) logs(); else settings();
         updateStatusChip();
@@ -992,9 +993,20 @@ public class MainActivity extends Activity {
         soundDetails.setText(AudioRoute.summary(this,audioOut.outputs()));
         soundDetails.setLineSpacing(dp(3),1f); soundDetails.setPadding(0,dp(7),0,0);
         c.addView(soundDetails);
+        TextView toneLabel=Ui.label(this,getString(R.string.audio_last_tone),Ui.MUTED,9.5f,.10f,true);
+        toneLabel.setPadding(0,dp(12),0,0);c.addView(toneLabel);
+        soundToneDetails=Ui.label(this,toneStatusText(),ToneReport.failed(lastToneRoute)?Ui.MAGENTA:Ui.MUTED,11.5f,.01f,false);
+        soundToneDetails.setLineSpacing(dp(3),1f);soundToneDetails.setPadding(0,dp(4),0,0);c.addView(soundToneDetails);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,dp(5),0,dp(5)); body.addView(c,lp);
     }
-    private void refreshSoundCard(){if(soundDetails!=null)soundDetails.setText(AudioRoute.summary(this,audioOut.outputs()));}
+    private String toneStatusText(){return "not played yet".equals(lastToneRoute)?getString(R.string.audio_not_played):lastToneRoute;}
+    private void refreshSoundCard(){
+        if(soundDetails!=null)soundDetails.setText(AudioRoute.summary(this,audioOut.outputs()));
+        if(soundToneDetails!=null){
+            soundToneDetails.setText(toneStatusText());
+            soundToneDetails.setTextColor(ToneReport.failed(lastToneRoute)?Ui.MAGENTA:Ui.MUTED);
+        }
+    }
     private void playTone(){playTone(selected);}
     /** The same tone path for the selected device and for an audio-class card in a scan list. */
     private void playTone(DeviceRow row){BluetoothDevice device=row==null?null:row.device;toast("Test tone…");audioOut.play(device,route->runOnUiThread(()->{lastToneRoute=route;log("Test tone → "+route+".");toast("Test tone → "+route);refreshSoundCard();}));}
