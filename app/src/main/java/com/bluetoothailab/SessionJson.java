@@ -31,11 +31,29 @@ public final class SessionJson {
         }
     }
 
+    /** One notification or indication value, kept in arrival order. */
+    public static final class Notification {
+        public final String timeIso;
+        public final String characteristicUuid;
+        public final String type;
+        public final String valueHex;
+        public final int length;
+
+        public Notification(String timeIso, String characteristicUuid, String type, String valueHex, int length) {
+            this.timeIso = timeIso;
+            this.characteristicUuid = characteristicUuid;
+            this.type = type;
+            this.valueHex = valueHex;
+            this.length = length;
+        }
+    }
+
     private SessionJson() {
     }
 
     public static String build(String packageName, String version, String exportedAt,
-                               List<Device> devices, List<String> logEntries) {
+                               List<Device> devices, List<Notification> notifications,
+                               List<String> logEntries) {
         StringBuilder out = new StringBuilder();
         out.append("{\n");
         out.append("  \"app\": \"Bluetooth AI Lab\",\n");
@@ -43,6 +61,7 @@ public final class SessionJson {
         out.append("  \"version\": ").append(quote(version)).append(",\n");
         out.append("  \"exportedAt\": ").append(quote(exportedAt)).append(",\n");
         out.append("  \"deviceCount\": ").append(devices.size()).append(",\n");
+        out.append("  \"notificationCount\": ").append(notifications.size()).append(",\n");
         out.append("  \"devices\": [");
         for (int i = 0; i < devices.size(); i++) {
             Device d = devices.get(i);
@@ -68,7 +87,18 @@ public final class SessionJson {
             out.append("{\"time\": ").append(quote(parts[0]))
                     .append(", \"message\": ").append(quote(parts[1])).append('}');
         }
-        out.append(logEntries.isEmpty() ? "]\n" : "\n  ]\n");
+        out.append(logEntries.isEmpty() ? "],\n" : "\n  ],\n");
+        out.append("  \"notifications\": [");
+        for (int i = 0; i < notifications.size(); i++) {
+            Notification n = notifications.get(i);
+            out.append(i == 0 ? "\n    " : ",\n    ");
+            out.append("{\"time\": ").append(quote(n.timeIso))
+                    .append(", \"characteristic\": ").append(quote(n.characteristicUuid))
+                    .append(", \"type\": ").append(quote(n.type))
+                    .append(", \"valueHex\": ").append(quote(n.valueHex))
+                    .append(", \"length\": ").append(n.length).append('}');
+        }
+        out.append(notifications.isEmpty() ? "]\n" : "\n  ]\n");
         out.append("}\n");
         return out.toString();
     }

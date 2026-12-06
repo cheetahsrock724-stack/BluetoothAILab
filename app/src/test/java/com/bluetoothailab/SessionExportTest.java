@@ -14,9 +14,14 @@ import org.junit.Test;
 public class SessionExportTest {
 
     private static final String LAST_SEEN = "2026-12-06T04:20:00";
+    private static final String CHAR_UUID = "6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01";
 
     private static SessionExport.Device device(String source, String name, String address, int rssi, String services) {
         return new SessionExport.Device(source, name, address, rssi, services, LAST_SEEN);
+    }
+
+    private static SessionExport.Notification notification(String type, String time, String uuid, String hex) {
+        return new SessionExport.Notification(type, "ESP32", "AA:BB:CC:DD:EE:FF", time, uuid, hex);
     }
 
     private static List<String> lines(String csv) {
@@ -54,31 +59,33 @@ public class SessionExportTest {
     }
 
     @Test
-    public void headerListsTheNineColumns() {
-        assertEquals("record_type,source,name,address,rssi_dbm,advertised_services,last_seen,time,message",
-                SessionExport.CSV_HEADER);
-        assertEquals(9, fields(SessionExport.CSV_HEADER).size());
+    public void headerListsTheElevenColumns() {
+        assertEquals("record_type,source,name,address,rssi_dbm,advertised_services,last_seen,time,message,"
+                + "characteristic_uuid,value_hex", SessionExport.CSV_HEADER);
+        assertEquals(11, fields(SessionExport.CSV_HEADER).size());
     }
 
     @Test
     public void emptySessionIsOnlyTheHeader() {
-        String csv = SessionExport.csv(Collections.<SessionExport.Device>emptyList(), Collections.<String>emptyList());
+        String csv = SessionExport.csv(Collections.<SessionExport.Device>emptyList(),
+                Collections.<SessionExport.Notification>emptyList(), Collections.<String>emptyList());
 
         assertEquals(SessionExport.CSV_HEADER + "\n", csv);
         assertEquals(1, lines(csv).size());
     }
 
     @Test
-    public void deviceAndLogRowsShareTheSameNineColumns() {
+    public void deviceNotificationAndLogRowsShareTheSameElevenColumns() {
         String csv = SessionExport.csv(
                 Arrays.asList(device("BLE", "ESP32 \"lab\", v2", "AA:BB:CC:DD:EE:FF", -55,
                         "0000180d-0000-1000-8000-00805f9b34fb, 0000180f-0000-1000-8000-00805f9b34fb")),
+                Arrays.asList(notification("notify", "04:20:02", CHAR_UUID, "01 02")),
                 Arrays.asList("04:20:01  App opened", "04:20:05  BLE observed: X, Y"));
 
         List<String> rows = lines(csv);
-        assertEquals(4, rows.size());
+        assertEquals(5, rows.size());
         for (String row : rows) {
-            assertEquals("expected 9 columns in: " + row, 9, fields(row).size());
+            assertEquals("expected 11 columns in: " + row, 11, fields(row).size());
         }
 
         List<String> deviceRow = fields(rows.get(1));
@@ -90,22 +97,47 @@ public class SessionExportTest {
         assertEquals(LAST_SEEN, deviceRow.get(6));
         assertEquals("", deviceRow.get(7));
         assertEquals("", deviceRow.get(8));
+        assertEquals("", deviceRow.get(9));
+        assertEquals("", deviceRow.get(10));
         assertTrue(rows.get(1).contains("\"ESP32 \"\"lab\"\", v2\""));
 
-        List<String> logRow = fields(rows.get(2));
+        List<String> logRow = fields(rows.get(3));
         assertEquals("log", logRow.get(0));
         for (int i = 1; i <= 6; i++) {
             assertEquals("device column " + i + " must be empty", "", logRow.get(i));
         }
         assertEquals("04:20:01", logRow.get(7));
         assertEquals("App opened", logRow.get(8));
-        assertEquals("BLE observed: X, Y", fields(rows.get(3)).get(8));
+        assertEquals("", logRow.get(9));
+        assertEquals("", logRow.get(10));
+        assertEquals("BLE observed: X, Y", fields(rows.get(4)).get(8));
+    }
+
+    @Test
+    public void notificationRowCarriesKindDeviceTimeAndValue() {
+        String csv = SessionExport.csv(Collections.<SessionExport.Device>emptyList(),
+                Arrays.asList(notification("indicate", "04:20:02", CHAR_UUID, "4F 4E")),
+                Collections.<String>emptyList());
+
+        List<String> row = fields(lines(csv).get(1));
+        assertEquals("notification", row.get(0));
+        assertEquals("indicate", row.get(1));
+        assertEquals("ESP32", row.get(2));
+        assertEquals("AA:BB:CC:DD:EE:FF", row.get(3));
+        assertEquals("", row.get(4));
+        assertEquals("", row.get(5));
+        assertEquals("", row.get(6));
+        assertEquals("04:20:02", row.get(7));
+        assertEquals("", row.get(8));
+        assertEquals(CHAR_UUID, row.get(9));
+        assertEquals("4F 4E", row.get(10));
     }
 
     @Test
     public void pairedDeviceLeavesRssiAndServicesEmpty() {
         String csv = SessionExport.csv(
                 Arrays.asList(device("PAIRED", "plain", "11:22:33:44:55:66", 0, "")),
+                Collections.<SessionExport.Notification>emptyList(),
                 Collections.<String>emptyList());
 
         List<String> row = fields(lines(csv).get(1));

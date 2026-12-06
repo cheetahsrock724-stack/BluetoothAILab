@@ -28,9 +28,17 @@ public class SessionJsonTest {
         return Collections.emptyList();
     }
 
+    private static List<SessionJson.Notification> noNotifications() {
+        return Collections.emptyList();
+    }
+
+    private static SessionJson.Notification notification(String timeIso, String uuid, String type, String hex, int length) {
+        return new SessionJson.Notification(timeIso, uuid, type, hex, length);
+    }
+
     @Test
     public void writesDocumentMetadata() throws Exception {
-        String json = SessionJson.build("com.bluetoothailab", "1.0.0", EXPORTED, noDevices(), noLog());
+        String json = SessionJson.build("com.bluetoothailab", "1.0.0", EXPORTED, noDevices(), noNotifications(), noLog());
 
         JSONObject root = new JSONObject(json);
         assertEquals("Bluetooth AI Lab", root.getString("app"));
@@ -38,7 +46,9 @@ public class SessionJsonTest {
         assertEquals("1.0.0", root.getString("version"));
         assertEquals(EXPORTED, root.getString("exportedAt"));
         assertEquals(0, root.getInt("deviceCount"));
+        assertEquals(0, root.getInt("notificationCount"));
         assertEquals(0, root.getJSONArray("devices").length());
+        assertEquals(0, root.getJSONArray("notifications").length());
         assertEquals(0, root.getJSONArray("activityLog").length());
         assertTrue(json.endsWith("}\n"));
     }
@@ -50,6 +60,7 @@ public class SessionJsonTest {
                         device("BLE", "ESP32", "AA:BB:CC:DD:EE:FF", -55, "0000180d-0000-1000-8000-00805f9b34fb",
                                 "0000180f-0000-1000-8000-00805f9b34fb"),
                         device("PAIRED", "plain", "11:22:33:44:55:66", null)),
+                noNotifications(),
                 noLog());
 
         JSONObject root = new JSONObject(json);
@@ -72,8 +83,29 @@ public class SessionJsonTest {
     }
 
     @Test
-    public void splitsLogEntriesIntoTimeAndMessage() throws Exception {
+    public void writesNotificationsWithKindValueAndLength() throws Exception {
         String json = SessionJson.build("pkg", "1", EXPORTED, noDevices(),
+                Arrays.asList(
+                        notification("2026-12-06T04:21:30", "6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01", "notify", "01 02", 2),
+                        notification("2026-12-06T04:21:31", "6b1d0003-9a4f-4d1c-8a3e-2f7c5d6e8b01", "indicate", "4F 4E", 2)),
+                noLog());
+
+        JSONObject root = new JSONObject(json);
+        assertEquals(2, root.getInt("notificationCount"));
+        JSONArray notifications = root.getJSONArray("notifications");
+        assertEquals(2, notifications.length());
+        assertEquals("2026-12-06T04:21:30", notifications.getJSONObject(0).getString("time"));
+        assertEquals("6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01",
+                notifications.getJSONObject(0).getString("characteristic"));
+        assertEquals("notify", notifications.getJSONObject(0).getString("type"));
+        assertEquals("01 02", notifications.getJSONObject(0).getString("valueHex"));
+        assertEquals(2, notifications.getJSONObject(0).getInt("length"));
+        assertEquals("indicate", notifications.getJSONObject(1).getString("type"));
+    }
+
+    @Test
+    public void splitsLogEntriesIntoTimeAndMessage() throws Exception {
+        String json = SessionJson.build("pkg", "1", EXPORTED, noDevices(), noNotifications(),
                 Arrays.asList("04:20:01  App opened", "no timestamp"));
 
         JSONArray log = new JSONObject(json).getJSONArray("activityLog");
@@ -87,7 +119,8 @@ public class SessionJsonTest {
     @Test
     public void escapesQuotesBackslashesAndControlCharacters() throws Exception {
         String raw = "say \"hi\" \\ back\nnew\tline" + (char) 1 + "end";
-        String json = SessionJson.build("pkg", "1", EXPORTED, Arrays.asList(device("BLE", raw, "AA", null)), noLog());
+        String json = SessionJson.build("pkg", "1", EXPORTED, Arrays.asList(device("BLE", raw, "AA", null)),
+                noNotifications(), noLog());
 
         assertEquals(raw, new JSONObject(json).getJSONArray("devices").getJSONObject(0).getString("name"));
         assertTrue(json.contains("\\\"hi\\\""));
@@ -99,7 +132,8 @@ public class SessionJsonTest {
     @Test
     public void nullValuesBecomeEmptyStrings() throws Exception {
         String json = SessionJson.build(null, null, EXPORTED,
-                Arrays.asList(new SessionJson.Device(null, null, null, null, new ArrayList<String>(), null)), noLog());
+                Arrays.asList(new SessionJson.Device(null, null, null, null, new ArrayList<String>(), null)),
+                noNotifications(), noLog());
 
         JSONObject root = new JSONObject(json);
         assertEquals("", root.getString("package"));
@@ -113,10 +147,11 @@ public class SessionJsonTest {
     @Test
     public void outputIsIndentedWithTwoSpacesInDocumentOrder() {
         String json = SessionJson.build("pkg", "1", EXPORTED,
-                Arrays.asList(device("BLE", "a", "b", -1)), Arrays.asList("00:00:01  x"));
+                Arrays.asList(device("BLE", "a", "b", -1)), noNotifications(), Arrays.asList("00:00:01  x"));
 
         assertTrue(json.startsWith("{\n  \"app\": \"Bluetooth AI Lab\",\n  \"package\": \"pkg\","));
         assertTrue(json.contains("\n    {\"source\": \"BLE\""));
-        assertTrue(json.contains("  \"activityLog\": [\n    {\"time\": \"00:00:01\", \"message\": \"x\"}\n  ]\n}\n"));
+        assertTrue(json.contains("  \"activityLog\": [\n    {\"time\": \"00:00:01\", \"message\": \"x\"}\n  ],\n"));
+        assertTrue(json.contains("  \"notifications\": []\n}\n"));
     }
 }

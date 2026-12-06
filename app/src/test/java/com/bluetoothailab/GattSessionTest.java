@@ -371,6 +371,126 @@ public class GattSessionTest {
         assertEquals(2, listener.connectRequests);
     }
 
+    @Test
+    public void subscriptionIsRecordedOnlyAfterTheCccdWriteSucceeds() {
+        connectAndDiscover();
+
+        session.subscribe(CHAR_A, false);
+        assertFalse(session.isSubscribed(CHAR_A));
+
+        session.descriptorWrite(CHAR_A, GattSession.GATT_SUCCESS);
+
+        assertTrue(session.isSubscribed(CHAR_A));
+        assertFalse(session.isIndication(CHAR_A));
+    }
+
+    @Test
+    public void failedCccdWriteLeavesTheCharacteristicUnsubscribed() {
+        connectAndDiscover();
+        session.subscribe(CHAR_A, true);
+
+        session.descriptorWrite(CHAR_A, 3);
+
+        assertFalse(session.isSubscribed(CHAR_A));
+        assertTrue(listener.messages.get(0).startsWith("subscribe 6b1d0002 failed: descriptor write failed (3)"));
+    }
+
+    @Test
+    public void unsubscribeClearsTheCccdAndForgetsTheSubscription() {
+        connectAndDiscover();
+        session.subscribe(CHAR_A, true);
+        session.descriptorWrite(CHAR_A, GattSession.GATT_SUCCESS);
+        transport.calls.clear();
+
+        assertTrue(session.unsubscribe(CHAR_A));
+
+        assertEquals(Arrays.asList(
+                "setNotificationsEnabled " + CHAR_A + " false",
+                "writeClientConfiguration " + CHAR_A + " 00 00"), transport.calls);
+        assertTrue(session.isSubscribed(CHAR_A));
+
+        session.descriptorWrite(CHAR_A, GattSession.GATT_SUCCESS);
+
+        assertFalse(session.isSubscribed(CHAR_A));
+    }
+
+    @Test
+    public void notificationIsForwardedWithItsKind() {
+        connectAndDiscover();
+        session.subscribe(CHAR_A, true);
+        session.descriptorWrite(CHAR_A, GattSession.GATT_SUCCESS);
+
+        session.notification(CHAR_A, new byte[] {0x4F, 0x4E});
+
+        assertEquals(Arrays.asList(CHAR_A + " 4F 4E indicate"), listener.notifications);
+    }
+
+    @Test
+    public void notificationWithoutASubscriptionIsForwardedAsNotify() {
+        connectAndDiscover();
+
+        session.notification(CHAR_B, new byte[] {0x01});
+
+        assertEquals(Arrays.asList(CHAR_B + " 01 notify"), listener.notifications);
+    }
+
+    @Test
+    public void disconnectingForgetsSubscriptions() {
+        connectAndDiscover();
+        session.subscribe(CHAR_A, false);
+        session.descriptorWrite(CHAR_A, GattSession.GATT_SUCCESS);
+        assertTrue(session.isSubscribed(CHAR_A));
+
+        session.disconnect("disconnected by user");
+
+        assertFalse(session.isSubscribed(CHAR_A));
+    }
+
+    @Test
+    public void retryingIsReportedWhileAnAttemptIsPending() {
+        connectAndDiscover();
+        assertFalse(session.isRetrying());
+
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, false);
+        assertTrue(session.isRetrying());
+
+        scheduler.fire(); // the delayed attempt starts
+        assertFalse(session.isRetrying());
+
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, true);
+        assertFalse(session.isRetrying());
+    }
+
+    @Test
+    public void stopRetryingCancelsThePendingAttempt() {
+        connectAndDiscover();
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, false);
+        assertEquals(1, scheduler.size());
+
+        session.stopRetrying("device selection changed");
+
+        assertFalse(session.isRetrying());
+        assertEquals("Disconnected", session.status());
+        assertEquals(0, scheduler.size());
+        assertTrue(hasLog("automatic reconnect stopped: device selection changed"));
+
+        scheduler.fire();
+        assertEquals(1, listener.connectRequests);
+    }
+
+    @Test
+    public void stoppedRetryDoesNotResumeOnTheLateCallback() {
+        connectAndDiscover();
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, false);
+        session.stopRetrying("device selection changed");
+
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, false);
+
+        assertEquals("Disconnected", session.status());
+        assertEquals(0, scheduler.size());
+        assertEquals(1, listener.connectRequests);
+    }
+
     private static final class FakeScheduler implements GattOperationQueue.Scheduler {
         final List<Runnable> tasks = new ArrayList<>();
         final List<Long> delays = new ArrayList<>();
@@ -460,9 +580,15 @@ public class GattSessionTest {
     private static final class RecordingListener implements GattSession.Listener {
         final List<String> logs = new ArrayList<>();
         final List<String> messages = new ArrayList<>();
+        final List<String> notifications = new ArrayList<>();
         int stateChanges;
         int connectRequests;
         int timeouts;
+
+        @Override
+        public void onNotification(String characteristicUuid, byte[] value, boolean indication) {
+            notifications.add(characteristicUuid + " " + NotificationLog.hex(value) + (indication ? " indicate" : " notify"));
+        }
 
         @Override
         public void onLog(String message) {

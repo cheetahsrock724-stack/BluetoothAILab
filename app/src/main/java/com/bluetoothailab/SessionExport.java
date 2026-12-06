@@ -6,15 +6,15 @@ import java.util.List;
 import java.util.Locale;
 
 /**
- * Builds the flattened session CSV: a single header, one row per observed device and one row per
- * activity-log entry, all with the same nine columns so one parser reads the whole file.
+ * Builds the flattened session CSV: a single header, one row per observed device, notification and
+ * activity-log entry, all with the same eleven columns so one parser reads the whole file.
  *
  * <p>Plain Java (no Android types) so the format and its quoting can be unit tested on the JVM.
  */
 public final class SessionExport {
 
-    public static final String CSV_HEADER =
-            "record_type,source,name,address,rssi_dbm,advertised_services,last_seen,time,message";
+    public static final String CSV_HEADER = "record_type,source,name,address,rssi_dbm,advertised_services,"
+            + "last_seen,time,message,characteristic_uuid,value_hex";
 
     /** The device columns of a CSV row. The timestamp is pre-formatted, so output is timezone independent. */
     public static final class Device {
@@ -35,11 +35,31 @@ public final class SessionExport {
         }
     }
 
+    /** One notification or indication, attributed to the connected device it came from. */
+    public static final class Notification {
+        public final String type;
+        public final String name;
+        public final String address;
+        public final String time;
+        public final String characteristicUuid;
+        public final String valueHex;
+
+        public Notification(String type, String name, String address, String time,
+                            String characteristicUuid, String valueHex) {
+            this.type = type;
+            this.name = name;
+            this.address = address;
+            this.time = time;
+            this.characteristicUuid = characteristicUuid;
+            this.valueHex = valueHex;
+        }
+    }
+
     private SessionExport() {
     }
 
-    /** Devices first, then log entries, every row carrying all nine columns. */
-    public static String csv(List<Device> devices, List<String> logEntries) {
+    /** Devices, then notifications, then log entries, every row carrying all eleven columns. */
+    public static String csv(List<Device> devices, List<Notification> notifications, List<String> logEntries) {
         StringBuilder out = new StringBuilder(CSV_HEADER).append('\n');
         for (Device d : devices) {
             out.append("device").append(',')
@@ -48,7 +68,17 @@ public final class SessionExport {
                     .append(csvCell(d.address)).append(',')
                     .append(d.rssi == 0 ? "" : String.valueOf(d.rssi)).append(',')
                     .append(csvCell(d.services)).append(',')
-                    .append(csvCell(d.lastSeenIso)).append(",,\n");
+                    .append(csvCell(d.lastSeenIso)).append(",,,,\n");
+        }
+        for (Notification n : notifications) {
+            out.append("notification").append(',')
+                    .append(csvCell(n.type)).append(',')
+                    .append(csvCell(n.name)).append(',')
+                    .append(csvCell(n.address)).append(",,,,")
+                    .append(csvCell(n.time)).append(',')
+                    .append(csvCell("")).append(',')
+                    .append(csvCell(n.characteristicUuid)).append(',')
+                    .append(csvCell(n.valueHex)).append('\n');
         }
         for (String entry : logEntries) {
             String[] parts = splitLog(entry);
@@ -56,7 +86,7 @@ public final class SessionExport {
             for (int i = 0; i < 7; i++) {
                 out.append(','); // six empty device columns, then the separator before the time
             }
-            out.append(csvCell(parts[0])).append(',').append(csvCell(parts[1])).append('\n');
+            out.append(csvCell(parts[0])).append(',').append(csvCell(parts[1])).append(",,\n");
         }
         return out.toString();
     }

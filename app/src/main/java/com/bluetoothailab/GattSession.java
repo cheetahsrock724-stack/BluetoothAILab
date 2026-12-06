@@ -1,5 +1,7 @@
 package com.bluetoothailab;
 
+import java.util.LinkedHashMap;
+import java.util.Map;
 import java.util.UUID;
 
 /**
@@ -23,6 +25,7 @@ public final class GattSession {
 
     static final byte[] ENABLE_NOTIFICATION = {0x01, 0x00};
     static final byte[] ENABLE_INDICATION = {0x02, 0x00};
+    static final byte[] DISABLE_NOTIFICATION = {0x00, 0x00};
 
     /** Receives log lines, UI refresh requests, messages, and connection lifecycle requests. */
     public interface Listener {
@@ -37,6 +40,9 @@ public final class GattSession {
 
         /** An attempt timed out without any callback; the host should close any half-open link. */
         void onConnectTimedOut();
+
+        /** A notification or indication arrived; indication is true for an indicating characteristic. */
+        void onNotification(String characteristicUuid, byte[] value, boolean indication);
     }
 
     private final GattTransport transport;
@@ -52,6 +58,9 @@ public final class GattSession {
     private Runnable attemptTimeout;
     private Runnable reconnectDelay;
     private boolean attemptAbandoned;
+    private boolean retryPending;
+    private final Map<String, Boolean> subscriptions = new LinkedHashMap<>();
+    private final Map<String, Boolean> pendingConfiguration = new LinkedHashMap<>();
 
     public GattSession(GattTransport transport, long operationTimeoutMs, long connectTimeoutMs,
                        GattOperationQueue.Scheduler scheduler, Listener listener) {
@@ -91,6 +100,7 @@ public final class GattSession {
     /** Starts a user-initiated session: first attempt now, then bounded retries if it fails. */
     public void connect() {
         userDisconnected = false;
+        retryPending = false;
         reconnectAttempts = 0;
         connected = false;
         mtu = DEFAULT_MTU;
@@ -106,6 +116,7 @@ public final class GattSession {
             attemptAbandoned = false;
             connected = false;
             mtu = DEFAULT_MTU;
+            forgetSubscriptions();
             listener.onLog("abandoned link closed (status " + statusCode + ").");
             queue.abort("connection closed");
             listener.onStateChanged();
@@ -115,6 +126,8 @@ public final class GattSession {
         attemptTimeout = null;
         cancel(reconnectDelay);
         reconnectDelay = null;
+        retryPending = false;
+        forgetSubscriptions();
 
         if (statusCode != GATT_SUCCESS) {
             connected = false;
@@ -218,10 +231,54 @@ public final class GattSession {
     public void descriptorWrite(String ownerCharacteristicUuid, int statusCode) {
         boolean ok = statusCode == GATT_SUCCESS;
         UUID id = uuidOf(ownerCharacteristicUuid);
-        if (id != null && queue.completeIf("subscribe", id, ok, ok ? "descriptor written" : "descriptor write failed (" + statusCode + ")")) {
-            return;
+        if (id != null) {
+            boolean matched = queue.completeIf("subscribe", id, ok,
+                    ok ? "descriptor written" : "descriptor write failed (" + statusCode + ")");
+            matched = matched || queue.completeIf("unsubscribe", id, ok,
+                    ok ? "descriptor cleared" : "descriptor clear failed (" + statusCode + ")");
+            if (matched) {
+                applyConfiguration(ownerCharacteristicUuid, ok);
+                return;
+            }
         }
         listener.onLog("Ignored unmatched descriptor result for " + ownerCharacteristicUuid + ".");
+    }
+
+    /** True while an automatic reconnect attempt is scheduled or running. */
+    public boolean isRetrying() {
+        return retryPending;
+    }
+
+    /** Stops automatic reconnection, for example when the user selects another device. */
+    public void stopRetrying(String reason) {
+        userDisconnected = true;
+        retryPending = false;
+        connected = false;
+        mtu = DEFAULT_MTU;
+        cancel(attemptTimeout);
+        attemptTimeout = null;
+        cancel(reconnectDelay);
+        reconnectDelay = null;
+        status = "Disconnected";
+        listener.onLog("automatic reconnect stopped: " + reason + ".");
+        listener.onStateChanged();
+    }
+
+    /** From onCharacteristicChanged; copies the value and forwards it with its notify/indicate kind. */
+    public void notification(String characteristicUuid, byte[] value) {
+        if (value == null) {
+            return;
+        }
+        listener.onNotification(characteristicUuid, value.clone(), isIndication(characteristicUuid));
+    }
+
+    public boolean isSubscribed(String characteristicUuid) {
+        return subscriptions.containsKey(characteristicUuid);
+    }
+
+    public boolean isIndication(String characteristicUuid) {
+        Boolean indication = subscriptions.get(characteristicUuid);
+        return indication != null && indication;
     }
 
     /** Queues a read. Returns false when there is no connection or the UUID is unusable. */
@@ -270,15 +327,18 @@ public final class GattSession {
         if (id == null || !ensureConnected("subscribe " + shortUuid(characteristicUuid))) {
             return false;
         }
+        pendingConfiguration.put(characteristicUuid, indication);
         enqueue("subscribe", characteristicUuid, "subscribe " + shortUuid(characteristicUuid), new Runnable() {
             @Override
             public void run() {
                 if (!transport.setNotificationsEnabled(characteristicUuid, true)) {
+                    pendingConfiguration.remove(characteristicUuid);
                     complete(false, "notification registration rejected");
                     return;
                 }
                 byte[] configuration = (indication ? ENABLE_INDICATION : ENABLE_NOTIFICATION).clone();
                 if (!transport.writeClientConfiguration(characteristicUuid, configuration)) {
+                    pendingConfiguration.remove(characteristicUuid);
                     complete(false, "no standard CCCD descriptor");
                     return;
                 }
@@ -288,9 +348,37 @@ public final class GattSession {
         return true;
     }
 
+    /** Clears the CCCD and forgets the subscription once the peripheral confirms it. */
+    public boolean unsubscribe(String characteristicUuid) {
+        final UUID id = requireUuid(characteristicUuid);
+        if (id == null || !ensureConnected("unsubscribe " + shortUuid(characteristicUuid))) {
+            return false;
+        }
+        pendingConfiguration.put(characteristicUuid, null);
+        enqueue("unsubscribe", characteristicUuid, "unsubscribe " + shortUuid(characteristicUuid), new Runnable() {
+            @Override
+            public void run() {
+                if (!transport.setNotificationsEnabled(characteristicUuid, false)) {
+                    pendingConfiguration.remove(characteristicUuid);
+                    complete(false, "notification de-registration rejected");
+                    return;
+                }
+                if (!transport.writeClientConfiguration(characteristicUuid, DISABLE_NOTIFICATION.clone())) {
+                    pendingConfiguration.remove(characteristicUuid);
+                    complete(false, "no standard CCCD descriptor");
+                    return;
+                }
+                listener.onLog("Unsubscribe requested for " + characteristicUuid);
+            }
+        });
+        return true;
+    }
+
     /** Ends the session on purpose: no retries, pending work fails, nothing queued starts. */
     public void disconnect(String reason) {
         userDisconnected = true;
+        retryPending = false;
+        forgetSubscriptions();
         connected = false;
         mtu = DEFAULT_MTU;
         cancel(attemptTimeout);
@@ -314,6 +402,7 @@ public final class GattSession {
     /** Schedules the connection timeout, then asks the host to open the link. */
     private void startAttempt() {
         attemptAbandoned = false;
+        retryPending = false;
         cancel(attemptTimeout);
         cancel(reconnectDelay);
         reconnectDelay = null;
@@ -357,6 +446,7 @@ public final class GattSession {
             return;
         }
         reconnectAttempts++;
+        retryPending = true;
         status = "Reconnecting… (" + reconnectAttempts + "/" + MAX_RECONNECT_ATTEMPTS + ")";
         listener.onLog("reconnect " + reconnectAttempts + "/" + MAX_RECONNECT_ATTEMPTS + " in "
                 + (RECONNECT_DELAY_MS / 1000) + "s: " + cause + ".");
@@ -367,6 +457,27 @@ public final class GattSession {
             }
         };
         scheduler.schedule(reconnectDelay, RECONNECT_DELAY_MS);
+    }
+
+    /** Records or forgets a subscription once its CCCD write has been reported. */
+    private void applyConfiguration(String characteristicUuid, boolean ok) {
+        if (!pendingConfiguration.containsKey(characteristicUuid)) {
+            return;
+        }
+        Boolean indication = pendingConfiguration.remove(characteristicUuid);
+        if (!ok) {
+            return;
+        }
+        if (indication == null) {
+            subscriptions.remove(characteristicUuid);
+        } else {
+            subscriptions.put(characteristicUuid, indication);
+        }
+    }
+
+    private void forgetSubscriptions() {
+        subscriptions.clear();
+        pendingConfiguration.clear();
     }
 
     private boolean ensureConnected(String label) {
