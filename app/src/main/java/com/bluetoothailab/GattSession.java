@@ -1,6 +1,8 @@
 package com.bluetoothailab;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 
@@ -61,6 +63,7 @@ public final class GattSession {
     private boolean attemptIsRetry;
     private boolean retryPending;
     private final Map<String, Boolean> subscriptions = new LinkedHashMap<>();
+    private final Map<String, ChunkedWrite> chunkedWrites = new LinkedHashMap<>();
     private final Map<String, Boolean> pendingConfiguration = new LinkedHashMap<>();
 
     public GattSession(GattTransport transport, long operationTimeoutMs, long connectTimeoutMs,
@@ -112,6 +115,7 @@ public final class GattSession {
 
     /** From onConnectionStateChange: a non-zero status is an error, otherwise connectedNow is the state. */
     public void connectionStateChanged(int statusCode, boolean connectedNow) {
+        chunkedWrites.clear();
         if (attemptAbandoned) {
             // The retry was already handled (scheduled or cancelled); this is only its closed link.
             attemptAbandoned = false;
@@ -220,11 +224,16 @@ public final class GattSession {
         listener.onLog("Ignored unmatched read result for " + characteristicUuid + ".");
     }
 
-    /** From onCharacteristicWrite. */
+    /** From onCharacteristicWrite; a confirmed write releases the next chunk of a split payload. */
     public void characteristicWrite(String characteristicUuid, int statusCode) {
         boolean ok = statusCode == GATT_SUCCESS;
         UUID id = uuidOf(characteristicUuid);
         if (id != null && queue.completeIf("write", id, ok, ok ? "value written" : "write failed (" + statusCode + ")")) {
+            if (ok) {
+                continueChunks(characteristicUuid);
+            } else {
+                chunkedWrites.remove(characteristicUuid);
+            }
             return;
         }
         listener.onLog("Ignored unmatched write result for " + characteristicUuid + ".");
@@ -254,6 +263,7 @@ public final class GattSession {
 
     /** Stops automatic reconnection, for example when the user selects another device. */
     public void stopRetrying(String reason) {
+        chunkedWrites.clear();
         boolean attemptInFlight = attemptTimeout != null;
         userDisconnected = true;
         retryPending = false;
@@ -308,27 +318,78 @@ public final class GattSession {
         return true;
     }
 
-    /** Queues a write, refusing payloads that exceed the negotiated MTU. */
+    /**
+     * Queues a write. A payload larger than the negotiated MTU is split into chunks, and each chunk
+     * is only queued once the previous one is confirmed, so a failure part-way stops the rest.
+     */
     public boolean writeCharacteristic(String characteristicUuid, final byte[] value, final boolean withoutResponse) {
         final UUID id = requireUuid(characteristicUuid);
         if (id == null || !ensureConnected("write " + shortUuid(characteristicUuid))) {
             return false;
         }
-        if (value.length > payloadLimit()) {
-            listener.onMessage("Too long for the current MTU: max " + payloadLimit() + " bytes.");
-            listener.onLog("Write skipped: " + value.length + " bytes exceeds the " + payloadLimit()
-                    + " byte payload limit at MTU " + mtu + ".");
+        if (chunkedWrites.containsKey(characteristicUuid)) {
+            listener.onMessage("A segmented write to this characteristic is still in progress.");
+            listener.onLog("write " + shortUuid(characteristicUuid)
+                    + " skipped: the previous segmented write has not finished.");
             return false;
         }
-        enqueue("write", characteristicUuid, "write " + shortUuid(characteristicUuid), new Runnable() {
+        List<byte[]> chunks = split(value, payloadLimit());
+        if (chunks.size() == 1) {
+            queueWrite(characteristicUuid, chunks.get(0), withoutResponse, 1, 1);
+            return true;
+        }
+        chunkedWrites.put(characteristicUuid, new ChunkedWrite(chunks, withoutResponse));
+        listener.onLog("write " + shortUuid(characteristicUuid) + " split into " + chunks.size()
+                + " chunks of at most " + payloadLimit() + " bytes at MTU " + mtu + ".");
+        queueWrite(characteristicUuid, chunks.get(0), withoutResponse, 1, chunks.size());
+        return true;
+    }
+
+    private void queueWrite(final String characteristicUuid, final byte[] chunk, final boolean withoutResponse,
+                            final int index, final int total) {
+        String label = total == 1
+                ? "write " + shortUuid(characteristicUuid)
+                : "write " + shortUuid(characteristicUuid) + " chunk " + index + "/" + total;
+        enqueue("write", characteristicUuid, label, new Runnable() {
             @Override
             public void run() {
-                if (!transport.writeCharacteristic(characteristicUuid, value.clone(), withoutResponse)) {
+                if (!transport.writeCharacteristic(characteristicUuid, chunk.clone(), withoutResponse)) {
                     complete(false, "write rejected");
                 }
             }
         });
-        return true;
+    }
+
+    /** Queues the next chunk after a confirmed write, or forgets the payload after a failure. */
+    private void continueChunks(String characteristicUuid) {
+        ChunkedWrite pending = chunkedWrites.get(characteristicUuid);
+        if (pending == null) {
+            return;
+        }
+        if (pending.sent + 1 >= pending.chunks.size()) {
+            chunkedWrites.remove(characteristicUuid);
+            listener.onLog("write " + shortUuid(characteristicUuid) + " sent in " + pending.chunks.size() + " chunks.");
+            return;
+        }
+        pending.sent++;
+        queueWrite(characteristicUuid, pending.chunks.get(pending.sent), pending.withoutResponse,
+                pending.sent + 1, pending.chunks.size());
+    }
+
+    /** Cuts a payload into pieces of at most {@code limit} bytes; an empty value is one write. */
+    static List<byte[]> split(byte[] value, int limit) {
+        List<byte[]> chunks = new ArrayList<>();
+        if (value.length == 0) {
+            chunks.add(new byte[0]);
+            return chunks;
+        }
+        for (int offset = 0; offset < value.length; offset += limit) {
+            int end = Math.min(value.length, offset + limit);
+            byte[] chunk = new byte[end - offset];
+            System.arraycopy(value, offset, chunk, 0, chunk.length);
+            chunks.add(chunk);
+        }
+        return chunks;
     }
 
     /** Registers for notify or indicate and writes the matching CCCD value. */
@@ -386,6 +447,7 @@ public final class GattSession {
 
     /** Ends the session on purpose: no retries, pending work fails, nothing queued starts. */
     public void disconnect(String reason) {
+        chunkedWrites.clear();
         userDisconnected = true;
         retryPending = false;
         attemptIsRetry = false;
@@ -403,6 +465,7 @@ public final class GattSession {
 
     /** Drops all work and pending timers without reporting, for teardown. */
     public void clear() {
+        chunkedWrites.clear();
         cancel(attemptTimeout);
         attemptTimeout = null;
         cancel(reconnectDelay);
@@ -469,6 +532,18 @@ public final class GattSession {
             }
         };
         scheduler.schedule(reconnectDelay, RECONNECT_DELAY_MS);
+    }
+
+    /** A payload being sent in MTU-sized pieces. */
+    private static final class ChunkedWrite {
+        final List<byte[]> chunks;
+        final boolean withoutResponse;
+        int sent;
+
+        ChunkedWrite(List<byte[]> chunks, boolean withoutResponse) {
+            this.chunks = chunks;
+            this.withoutResponse = withoutResponse;
+        }
     }
 
     /** Records or forgets a subscription once its CCCD write has been reported. */

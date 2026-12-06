@@ -1,5 +1,6 @@
 package com.bluetoothailab;
 
+import static org.junit.Assert.assertArrayEquals;
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertTrue;
@@ -36,6 +37,7 @@ public class GattSessionTest {
         session.mtuChanged(247, GattSession.GATT_SUCCESS);
         session.servicesDiscovered(GattSession.GATT_SUCCESS);
         transport.calls.clear();
+        transport.writes.clear();
         listener.logs.clear();
         listener.messages.clear();
     }
@@ -251,15 +253,102 @@ public class GattSessionTest {
     }
 
     @Test
-    public void writeRejectsPayloadsOverMtuMinusThree() {
+    public void writeAtThePayloadLimitStaysOneWrite() {
         connectAndDiscover(); // 244 byte payload limit
 
         assertTrue(session.writeCharacteristic(CHAR_A, new byte[244], false));
-        assertEquals(Arrays.asList("writeCharacteristic " + CHAR_A + " 244 bytes"), transport.calls);
 
-        assertFalse(session.writeCharacteristic(CHAR_A, new byte[245], false));
-        assertTrue(listener.messages.contains("Too long for the current MTU: max 244 bytes."));
-        assertEquals(1, transport.calls.size());
+        assertEquals(Arrays.asList("writeCharacteristic " + CHAR_A + " 244 bytes"), transport.calls);
+        session.characteristicWrite(CHAR_A, GattSession.GATT_SUCCESS);
+        assertFalse(hasLog("chunk"));
+        assertEquals(1, transport.writes.size());
+    }
+
+    @Test
+    public void writeOverThePayloadLimitIsSplitAndEachChunkWaitsForTheLast() {
+        connectAndDiscover();
+        session.mtuChanged(GattSession.DEFAULT_MTU, GattSession.GATT_SUCCESS); // 20 byte limit
+        transport.calls.clear();
+        byte[] payload = new byte[45];
+        for (int i = 0; i < payload.length; i++) {
+            payload[i] = (byte) i;
+        }
+
+        assertTrue(session.writeCharacteristic(CHAR_A, payload, false));
+
+        assertEquals(1, transport.writes.size());
+        assertEquals(20, transport.writes.get(0).length);
+        assertTrue(hasLog("write 6b1d0002 split into 3 chunks of at most 20 bytes at MTU 23."));
+        assertTrue(hasLog("write 6b1d0002 chunk 1/3 started."));
+
+        session.characteristicWrite(CHAR_A, GattSession.GATT_SUCCESS);
+        session.characteristicWrite(CHAR_A, GattSession.GATT_SUCCESS);
+        session.characteristicWrite(CHAR_A, GattSession.GATT_SUCCESS);
+
+        assertEquals(3, transport.writes.size());
+        assertEquals(20, transport.writes.get(1).length);
+        assertEquals(5, transport.writes.get(2).length);
+        assertEquals((byte) 20, transport.writes.get(1)[0]);
+        assertEquals((byte) 40, transport.writes.get(2)[0]);
+        assertTrue(hasLog("write 6b1d0002 sent in 3 chunks."));
+    }
+
+    @Test
+    public void aFailedChunkDropsTheRestOfThePayload() {
+        connectAndDiscover();
+        session.mtuChanged(GattSession.DEFAULT_MTU, GattSession.GATT_SUCCESS);
+
+        assertTrue(session.writeCharacteristic(CHAR_A, new byte[45], false));
+        session.characteristicWrite(CHAR_A, GattSession.GATT_SUCCESS); // chunk 1 confirmed
+        assertEquals(2, transport.writes.size());
+
+        session.characteristicWrite(CHAR_A, 3); // chunk 2 fails
+
+        assertEquals(2, transport.writes.size());
+        assertTrue(hasLog("write 6b1d0002 chunk 2/3 failed: write failed (3)"));
+        assertTrue(listener.messages.get(0).startsWith("write 6b1d0002 chunk 2/3 failed: write failed (3)"));
+
+        assertTrue(session.writeCharacteristic(CHAR_A, new byte[2], false));
+        assertEquals(3, transport.writes.size());
+    }
+
+    @Test
+    public void aSplitWriteCannotBeRestartedOnTheSameCharacteristic() {
+        connectAndDiscover();
+        session.mtuChanged(GattSession.DEFAULT_MTU, GattSession.GATT_SUCCESS);
+
+        assertTrue(session.writeCharacteristic(CHAR_A, new byte[45], false));
+        assertFalse(session.writeCharacteristic(CHAR_A, new byte[45], false));
+
+        assertTrue(listener.messages.get(0).contains("still in progress"));
+        assertTrue(session.writeCharacteristic(CHAR_B, new byte[2], false));
+    }
+
+    @Test
+    public void aReconnectDoesNotResumeAHalfSentPayload() {
+        connectAndDiscover();
+        session.mtuChanged(GattSession.DEFAULT_MTU, GattSession.GATT_SUCCESS);
+        assertTrue(session.writeCharacteristic(CHAR_A, new byte[45], false)); // chunk 1 in flight
+
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, false); // the link drops
+        scheduler.fire();                                               // retry delay elapses
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, true);  // a new link is up
+        transport.writes.clear();
+
+        session.characteristicWrite(CHAR_A, GattSession.GATT_SUCCESS); // stale confirmation
+
+        assertTrue("no chunk of the old payload may be sent on the new link", transport.writes.isEmpty());
+    }
+
+    @Test
+    public void splitCutsPayloadsAtTheLimit() {
+        List<byte[]> chunks = GattSession.split(new byte[] {1, 2, 3, 4, 5}, 2);
+
+        assertEquals(3, chunks.size());
+        assertArrayEquals(new byte[] {1, 2}, chunks.get(0));
+        assertArrayEquals(new byte[] {3, 4}, chunks.get(1));
+        assertArrayEquals(new byte[] {5}, chunks.get(2));
+        assertEquals(1, GattSession.split(new byte[0], 20).size());
     }
 
     @Test
@@ -552,6 +641,7 @@ public class GattSessionTest {
         boolean writeResult = true;
         boolean notifyResult = true;
         boolean cccdResult = true;
+        final List<byte[]> writes = new ArrayList<>();
 
         @Override
         public boolean requestMtu(int mtu) {
@@ -573,6 +663,7 @@ public class GattSessionTest {
 
         @Override
         public boolean writeCharacteristic(String characteristicUuid, byte[] value, boolean withoutResponse) {
+            writes.add(value.clone());
             calls.add("writeCharacteristic " + characteristicUuid + " " + value.length + " bytes"
                     + (withoutResponse ? " no-response" : ""));
             return writeResult;
