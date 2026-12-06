@@ -393,6 +393,19 @@ public class MainActivity extends Activity {
     private void acceptBle(ScanResult r){try{BluetoothDevice dev=r.getDevice();String name=r.getScanRecord()!=null?r.getScanRecord().getDeviceName():null;if(name==null||name.trim().isEmpty())name=dev.getName();String uuids="";if(r.getScanRecord()!=null&&r.getScanRecord().getServiceUuids()!=null){List<String> a=new ArrayList<>();for(android.os.ParcelUuid u:r.getScanRecord().getServiceUuids())a.add(u.toString());uuids=join(a,", ");}String adv="";List<String> advLines=AdvData.parse(r.getScanRecord()==null?null:r.getScanRecord().getBytes()).describe();if(!advLines.isEmpty())adv=join(advLines,"\n");if(android.os.Build.VERSION.SDK_INT>=26)adv=(adv.isEmpty()?"":"\n")+"connectable: "+(r.isConnectable()?"yes":"no");String key=dev.getAddress();DeviceRow row=bleDevices.get(key);if(row==null){row=new DeviceRow(dev,name==null?"(name not advertised)":name,r.getRssi(),"BLE",uuids);bleDevices.put(key,row);log("BLE observed: "+row.name+" · "+key);}else{if(name!=null&&!name.isEmpty())row.name=name;row.rssi=r.getRssi();row.seen=System.currentTimeMillis();if(!uuids.isEmpty())row.services=uuids;}row.adv=adv; requestRefresh();}catch(SecurityException e){requestBtPermissions();}}
     private String join(List<String> list,String sep){StringBuilder b=new StringBuilder();for(String s:list){if(b.length()>0)b.append(sep);b.append(s);}return b.toString();}
     private void deviceCard(DeviceRow d,boolean classic){deviceCardInto(body,d,classic,true);}
+    /**
+     * The UUIDs Android has cached for a paired device, which is the other way to recognise audio
+     * when the device reports no usable Bluetooth class. Empty when the read is refused or absent.
+     */
+    private String deviceUuids(BluetoothDevice device){
+        try{
+            android.os.ParcelUuid[] uuids=device.getUuids();
+            if(uuids==null)return "";
+            List<String> list=new ArrayList<>();
+            for(android.os.ParcelUuid u:uuids)list.add(u.toString());
+            return join(list,", ");
+        }catch(SecurityException e){return "";}
+    }
     /** A paired device Android already knows; an audio one can be tested without selecting it. */
     private void pairedCard(DeviceRow row){
         LinearLayout c=cardView(row.name,"PAIRED · "+BondState.label(row.bond)+" · "+row.address,()->select(row));
@@ -437,7 +450,7 @@ public class MainActivity extends Activity {
     private void classicScreen(){heading("CLASSIC BLUETOOTH");note("Android adapter discovery (not BLE advertisements). Bonded devices are listed separately from newly discovered devices. Classic discovery can take up to about 12 seconds.");
         addEmphasisButton("START CLASSIC DISCOVERY",this::startClassic);addButton("CANCEL DISCOVERY",this::stopClassic);
         if(adapter==null){emptyCardInto(body,"NO BLUETOOTH ADAPTER","This phone reports no Bluetooth adapter, so Classic discovery cannot run here.");return;} if(!hasScanPermissions()){emptyCardInto(body,"PERMISSION NEEDED","Android returns Classic discovery results only to an app with Nearby devices access. Allow it, then start discovery.");addButton("REQUEST BLUETOOTH PERMISSIONS",this::requestBtPermissions);return;}
-        try{heading("PAIRED DEVICES");for(BluetoothDevice d:adapter.getBondedDevices()){String nm=d.getName();DeviceRow row=new DeviceRow(d,nm==null?"(unnamed paired device)":nm,0,"PAIRED","");pairedCard(row);}}catch(SecurityException e){requestBtPermissions();}
+        try{heading("PAIRED DEVICES");for(BluetoothDevice d:adapter.getBondedDevices()){String nm=d.getName();DeviceRow row=new DeviceRow(d,nm==null?"(unnamed paired device)":nm,0,"PAIRED",deviceUuids(d));pairedCard(row);}}catch(SecurityException e){requestBtPermissions();}
         heading("NEWLY DISCOVERED");if(classicDevices.isEmpty())note("No new classic devices discovered in this session.");for(DeviceRow d:new ArrayList<>(classicDevices.values()))deviceCard(d,true);
     }
     private final BroadcastReceiver classicReceiver=new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){String action=intent.getAction();if(BluetoothDevice.ACTION_FOUND.equals(action)){BluetoothDevice d=intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);if(d==null)return;try{String name=intent.getStringExtra(BluetoothDevice.EXTRA_NAME);if(name==null)name=d.getName();int r=intent.getShortExtra(BluetoothDevice.EXTRA_RSSI,Short.MIN_VALUE);DeviceRow row=classicDevices.get(d.getAddress());if(row==null){row=new DeviceRow(d,name==null?"(unnamed device)":name,r,"NEWLY DISCOVERED","");classicDevices.put(row.address,row);log("Classic device observed: "+row.name+" · "+row.address);}else{row.rssi=r;row.seen=System.currentTimeMillis();}requestRefresh();}catch(SecurityException e){requestBtPermissions();}}else if(BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)){log("Classic discovery finished.");toast("Classic discovery finished.");}}};

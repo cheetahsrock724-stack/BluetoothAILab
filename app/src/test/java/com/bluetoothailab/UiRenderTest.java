@@ -53,24 +53,28 @@ public class UiRenderTest {
         addFakeBleDevice(activity, "A4:CF:12:34:56:78", "BtAILab Buds", -54, "0000180f-0000-1000-8000-00805f9b34fb, 0000110b-0000-1000-8000-00805f9b34fb");
         addFakeBleDevice(activity, "7C:2A:31:0B:9E:41", "(name not advertised)", -88, "0000fe9f-0000-1000-8000-00805f9b34fb");
         renderPage(activity, "BLE Scanner", "12-scanner-rows");
-        assertOnlyAudioCardsOfferATone(activity, "bleListHost");
+        assertOnlyAudioCardsOfferATone(activity, "bleListHost", 1);
         // Taller than a phone so the whole result card, including its tone action, is visible.
         renderPage(activity, "BLE Scanner", "17-scanner-tone-action", 1080, 3300);
         renderPage(activity, "ESP32 Controller", "11-esp32");
         addPairedDevices(activity);
         renderPage(activity, "Classic Scanner", "18-classic-paired-tone", 1080, 3300);
-        assertOnlyAudioCardsOfferATone(activity, "body");
+        assertOnlyAudioCardsOfferATone(activity, "body", 2);
     }
 
-    /** Only cards the class or advertised services mark as audio offer their own tone action. */
-    private void assertOnlyAudioCardsOfferATone(MainActivity activity, String hostField) throws Exception {
+    /** Only cards the class or UUIDs mark as audio offer their own tone action. */
+    private void assertOnlyAudioCardsOfferATone(MainActivity activity, String hostField, int expected)
+            throws Exception {
         java.lang.reflect.Field field = MainActivity.class.getDeclaredField(hostField);
         field.setAccessible(true);
         View host = (View) field.get(activity);
-        assertEquals(1, countToneButtons(host));
+        assertEquals(expected, countToneButtons(host));
     }
 
-    /** One audio paired device and one non-audio one, as Android would report them. */
+    /**
+     * Three paired devices as Android would report them: an audio-class one, an earbud that reports
+     * no class but has audio UUIDs cached, and a keyboard that is neither.
+     */
     private void addPairedDevices(MainActivity activity) throws Exception {
         java.lang.reflect.Field adapterField = MainActivity.class.getDeclaredField("adapter");
         adapterField.setAccessible(true);
@@ -81,23 +85,31 @@ public class UiRenderTest {
                 .grantPermissions(android.Manifest.permission.BLUETOOTH_SCAN,
                         android.Manifest.permission.BLUETOOTH_CONNECT);
         java.util.Set<android.bluetooth.BluetoothDevice> bonded = new java.util.HashSet<>();
-        bonded.add(pairedDevice(adapter, "C8:1F:66:AA:BB:CC", "Paired Buds", 0x0404));
-        bonded.add(pairedDevice(adapter, "18:00:2D:11:22:33", "Paired Keyboard", 0x0540));
+        bonded.add(pairedDevice(adapter, "C8:1F:66:AA:BB:CC", "Paired Buds", 0x0404, null));
+        bonded.add(pairedDevice(adapter, "04:5D:4B:AA:BB:CC", "Cleer Buds", null,
+                "0000110b-0000-1000-8000-00805f9b34fb"));
+        bonded.add(pairedDevice(adapter, "18:00:2D:11:22:33", "Paired Keyboard", 0x0540, null));
         org.robolectric.Shadows.shadowOf(adapter).setBondedDevices(bonded);
     }
 
     private android.bluetooth.BluetoothDevice pairedDevice(
-            android.bluetooth.BluetoothAdapter adapter, String address, String name, int deviceClass)
-            throws Exception {
+            android.bluetooth.BluetoothAdapter adapter, String address, String name,
+            Integer deviceClass, String audioUuid) throws Exception {
         android.bluetooth.BluetoothDevice device = adapter.getRemoteDevice(address);
         org.robolectric.shadows.ShadowBluetoothDevice shadow = org.robolectric.Shadows.shadowOf(device);
         shadow.setName(name);
         shadow.setBondState(android.bluetooth.BluetoothDevice.BOND_BONDED);
-        // The platform constructor is hidden; the harness mirrors what a real class value would hold.
-        java.lang.reflect.Constructor<android.bluetooth.BluetoothClass> constructor =
-                android.bluetooth.BluetoothClass.class.getDeclaredConstructor(int.class);
-        constructor.setAccessible(true);
-        shadow.setBluetoothClass(constructor.newInstance(deviceClass));
+        if (deviceClass != null) {
+            // The platform constructor is hidden; the harness mirrors what a real class value holds.
+            java.lang.reflect.Constructor<android.bluetooth.BluetoothClass> constructor =
+                    android.bluetooth.BluetoothClass.class.getDeclaredConstructor(int.class);
+            constructor.setAccessible(true);
+            shadow.setBluetoothClass(constructor.newInstance(deviceClass));
+        }
+        if (audioUuid != null) {
+            shadow.setUuids(new android.os.ParcelUuid[]{
+                    android.os.ParcelUuid.fromString(audioUuid)});
+        }
         return device;
     }
 
