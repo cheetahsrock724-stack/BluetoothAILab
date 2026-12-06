@@ -21,10 +21,12 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.PackageManager;
 import android.graphics.Typeface;
+import android.net.Uri;
 import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.provider.Settings;
 import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
@@ -53,7 +55,7 @@ public class MainActivity extends Activity {
     private TextView status;
     private BluetoothAdapter adapter;
     private BluetoothLeScanner bleScanner;
-    private boolean scanning = false, classicReceiverRegistered = false;
+    private boolean scanning = false, classicReceiverRegistered = false, askedPermissions = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, DeviceRow> bleDevices = new LinkedHashMap<>(), classicDevices = new LinkedHashMap<>();
     private final List<String> activityLog = new ArrayList<>();
@@ -114,10 +116,23 @@ public class MainActivity extends Activity {
     }
     private boolean has(String permission){return checkSelfPermission(permission)==PackageManager.PERMISSION_GRANTED;}
     private boolean hasScanPermissions(){return Build.VERSION.SDK_INT>=31 ? has(Manifest.permission.BLUETOOTH_SCAN)&&has(Manifest.permission.BLUETOOTH_CONNECT) : has(Manifest.permission.ACCESS_FINE_LOCATION);}
+    private String[] requiredPermissions(){return Build.VERSION.SDK_INT>=31?new String[]{Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT}:new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION};}
+    private boolean deniedPermanently(String permission){return !has(permission)&&askedPermissions&&!shouldShowRequestPermissionRationale(permission);}
+    private boolean permissionsBlocked(){for(String p:requiredPermissions())if(deniedPermanently(p))return true;return false;}
     private void requestBtPermissions(){
-        if(Build.VERSION.SDK_INT>=31){if(!has(Manifest.permission.BLUETOOTH_SCAN)||!has(Manifest.permission.BLUETOOTH_CONNECT))requestPermissions(new String[]{Manifest.permission.BLUETOOTH_SCAN,Manifest.permission.BLUETOOTH_CONNECT},REQ_PERMS);}
-        else if(!has(Manifest.permission.ACCESS_FINE_LOCATION))requestPermissions(new String[]{Manifest.permission.ACCESS_FINE_LOCATION,Manifest.permission.ACCESS_COARSE_LOCATION},REQ_PERMS);
+        List<String> missing=new ArrayList<>();
+        for(String p:requiredPermissions())if(!has(p))missing.add(p);
+        if(missing.isEmpty())return;
+        if(permissionsBlocked()){showPermissionBlocked();return;}
+        askedPermissions=true;
+        requestPermissions(missing.toArray(new String[0]),REQ_PERMS);
     }
+    private String permissionRationaleText(){return Build.VERSION.SDK_INT>=31?"Android needs the Nearby devices permissions (BLUETOOTH_SCAN and BLUETOOTH_CONNECT) before this app can scan for real BLE and Classic devices, show their names and addresses, or connect to a device you select.":"Android 6–11 returns BLE and Classic scan results only to apps with foreground location access, so ACCESS_FINE_LOCATION is required for scanning on this device. This app never requests location on Android 12 or newer.";}
+    private void showPermissionBlocked(){log("Bluetooth permission is blocked; waiting for the user to allow it in Android settings.");new AlertDialog.Builder(this).setTitle("Bluetooth permission blocked").setMessage(permissionRationaleText()+"\n\nAndroid will not show the permission prompt again until you allow it in Settings. Open this app's settings, choose Permissions, and allow the Bluetooth permission.").setNegativeButton("Not now",null).setPositiveButton("Open app settings",(d,w)->openAppSettings()).show();}
+    private void openAppSettings(){try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception e){toast("Android settings could not be opened.");log("Could not open app settings: "+e.getMessage());}}
+    private String permissionLabel(String p){if(Manifest.permission.BLUETOOTH_SCAN.equals(p))return "BLUETOOTH_SCAN · Nearby devices (scan)";if(Manifest.permission.BLUETOOTH_CONNECT.equals(p))return "BLUETOOTH_CONNECT · Nearby devices (connect)";if(Manifest.permission.ACCESS_FINE_LOCATION.equals(p))return "ACCESS_FINE_LOCATION · location (Android 6–11)";return "ACCESS_COARSE_LOCATION · location (Android 6–11)";}
+    private String permissionState(String p){if(has(p))return "granted";if(deniedPermanently(p))return "blocked — allow it in Android settings";return "not granted";}
+    private String permissionStatusText(){StringBuilder b=new StringBuilder();for(String p:requiredPermissions())b.append(permissionLabel(p)).append("\n    ").append(permissionState(p)).append("\n");return b.toString().trim();}
     private boolean ready(){if(adapter==null){toast("This device has no Bluetooth adapter.");return false;}if(!hasScanPermissions()){requestBtPermissions();return false;}if(Build.VERSION.SDK_INT>=31&&checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED){requestBtPermissions();return false;}boolean enabled;try{enabled=adapter.isEnabled();}catch(SecurityException e){requestBtPermissions();return false;}if(!enabled){startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE),REQ_ENABLE);return false;}return true;}
     private void bleScreen(){heading("BLE SCANNER");note("Live LE advertisements from BluetoothLeScanner. Names and service UUIDs may be absent from an advertisement; Android may mask addresses on some versions.");
         addButton(scanning?"STOP SCAN":"START / RESTART SCAN",()->{if(scanning)stopBle();startBle();});
@@ -184,11 +199,12 @@ public class MainActivity extends Activity {
         out.append("\nGENERAL INTERPRETATION\n");String lower=query.toLowerCase(Locale.US);if(lower.contains("uuid")||lower.contains("service")||lower.contains("characteristic")){out.append("A UUID identifies a service or attribute, but a UUID alone does not prove its meaning. Standard Bluetooth SIG UUIDs can be looked up in official assigned-number documentation; vendor-specific 128-bit UUID meanings require the manufacturer's/firmware documentation. Properties shown by Android are observed access capabilities, not proof of authorization or encryption.\n");}else if(lower.contains("security")||lower.contains("weak")||lower.contains("secure")){out.append("Security review: this app reports only observable properties. Check whether sensitive characteristics require authenticated encrypted pairing, whether writes are validated by firmware, whether secrets are absent from advertisements, and whether debug interfaces are disabled in production. A passive scan cannot establish that a link is secure or insecure.\n");}else if(lower.contains("esp32")||lower.contains("led")||lower.contains("sensor")||lower.contains("communicat")){out.append("For an ESP32, configure a documented GATT service and characteristic in firmware, define an explicit payload format (endianness, units, ranges), then select the device, connect, inspect its live services, and use Read or confirmed Write. The ESP32 firmware must implement the matching UUID and safely validate commands; this app does not assume a default UUID or command.\n");}else{out.append("Bluetooth Low Energy advertisements are broadcast metadata. The name, address, RSSI and advertised UUIDs above are only what Android observed. RSSI varies with distance, antenna orientation, and obstacles; missing fields are unknown, not evidence that a device lacks a feature.\n");}
         out.append("\nINFERENCE LIMIT\nThis local helper uses simple rules and general Bluetooth knowledge. It does not identify unknown vendor devices reliably, inspect unobserved firmware, or claim a vulnerability without evidence.");card("LOCAL ANALYSIS",out.toString(),null);log("Local assistant analysis run.");}
     private void logs(){heading("ACTIVITY LOG");note("Session-only log; it is not uploaded or retained after the process is removed.");addButton("CLEAR LOG",()->{activityLog.clear();showPage("Activity Log");});for(int i=activityLog.size()-1;i>=0;i--)note(activityLog.get(i));}
-    private void settings(){heading("SETTINGS & PERMISSIONS");note("Bluetooth AI Lab runs scans only while the app is in use. No background scan service, ads, analytics, cloud API, account, or API key.");card("ANDROID PERMISSIONS","Android 12+ uses Nearby devices (BLUETOOTH_SCAN / CONNECT). Android 6–11 requires foreground location permission for scan results. The app does not request location on Android 12+.",null);card("BLUETOOTH","Adapter: "+(adapter==null?"not available":adapter.isEnabled()?"enabled":"disabled")+"\nBLE rows are actual scan results; Classic rows come from Android discovery; paired rows come from the adapter bond list.",null);addButton("REQUEST BLUETOOTH PERMISSIONS",this::requestBtPermissions);addButton("STOP ALL SCANS",()->{stopBle();stopClassic();showPage("Settings");});addButton("DISCONNECT GATT",()->{disconnectGatt();showPage("Settings");});note("Data controls: clear scanner session results on their scanner screens. The activity log is local to this app process.");}
+    private void settings(){heading("SETTINGS & PERMISSIONS");note("Bluetooth AI Lab runs scans only while the app is in use. No background scan service, ads, analytics, cloud API, account, or API key.");card("ANDROID PERMISSIONS","Android 12+ uses Nearby devices (BLUETOOTH_SCAN / CONNECT). Android 6–11 requires foreground location permission for scan results. The app does not request location on Android 12+.",null);card("PERMISSION STATUS",permissionStatusText(),null);card("BLUETOOTH","Adapter: "+(adapter==null?"not available":adapter.isEnabled()?"enabled":"disabled")+"\nBLE rows are actual scan results; Classic rows come from Android discovery; paired rows come from the adapter bond list.",null);addButton("REQUEST BLUETOOTH PERMISSIONS",this::requestBtPermissions);addButton("OPEN APP SETTINGS",this::openAppSettings);addButton("STOP ALL SCANS",()->{stopBle();stopClassic();showPage("Settings");});addButton("DISCONNECT GATT",()->{disconnectGatt();showPage("Settings");});note("Data controls: clear scanner session results on their scanner screens. The activity log is local to this app process.");}
     private void log(String s){activityLog.add(new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())+"  "+s);if(activityLog.size()>300)activityLog.remove(0);}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
-    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results){super.onRequestPermissionsResult(requestCode,permissions,results);if(requestCode==REQ_PERMS){boolean ok=true;for(int r:results)if(r!=PackageManager.PERMISSION_GRANTED)ok=false;if(!ok)toast("Permission denied. Bluetooth scanning and device details may be unavailable.");else toast("Permission granted.");showPage(page);}}
+    @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results){super.onRequestPermissionsResult(requestCode,permissions,results);if(requestCode==REQ_PERMS){boolean ok=true;for(int r:results)if(r!=PackageManager.PERMISSION_GRANTED)ok=false;if(ok)toast("Permission granted.");else if(permissionsBlocked())showPermissionBlocked();else toast("Permission denied. Bluetooth scanning and device details may be unavailable.");showPage(page);}}
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){super.onActivityResult(requestCode,resultCode,data);if(requestCode==REQ_ENABLE){if(resultCode==RESULT_OK)toast("Bluetooth enabled.");else toast("Bluetooth remains disabled.");showPage(page);}}
+    @Override protected void onResume(){super.onResume();if(initialized&&"Settings".equals(page))showPage(page);}
     @Override protected void onStop(){super.onStop();if(scanning)stopBle();try{if(adapter!=null&&adapter.isDiscovering())adapter.cancelDiscovery();}catch(SecurityException ignored){}}
     @Override protected void onDestroy(){if(scanning)stopBle();if(gatt!=null){try{gatt.disconnect();gatt.close();}catch(SecurityException ignored){}gatt=null;}if(classicReceiverRegistered){try{unregisterReceiver(classicReceiver);}catch(Exception ignored){}classicReceiverRegistered=false;}super.onDestroy();}
 }
