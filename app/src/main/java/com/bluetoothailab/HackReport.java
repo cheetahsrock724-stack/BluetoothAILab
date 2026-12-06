@@ -16,11 +16,13 @@ public final class HackReport {
     public static final class Row {
         public final String characteristicUuid;
         public final String valueHex;
+        public final String reading;
         public final int length;
 
-        Row(String characteristicUuid, String valueHex, int length) {
+        Row(String characteristicUuid, String valueHex, String reading, int length) {
             this.characteristicUuid = characteristicUuid;
             this.valueHex = valueHex;
+            this.reading = reading;
             this.length = length;
         }
 
@@ -34,6 +36,7 @@ public final class HackReport {
     /** Records one read; a null value means the read failed. */
     public void add(String characteristicUuid, byte[] value) {
         rows.add(new Row(characteristicUuid, value == null ? null : NotificationLog.hex(value),
+                value == null ? null : GattValues.decode(characteristicUuid, value),
                 value == null ? 0 : value.length));
     }
 
@@ -75,7 +78,8 @@ public final class HackReport {
         }
         for (Row row : rows) {
             out.append('\n').append(label(row.characteristicUuid)).append(" · ")
-                    .append(row.ok() ? row.valueHex + " (" + row.length + " B)" : "read failed");
+                    .append(row.ok() ? (row.reading != null ? row.reading : row.valueHex)
+                            + " (" + row.length + " B)" : "read failed");
         }
         return out.toString();
     }

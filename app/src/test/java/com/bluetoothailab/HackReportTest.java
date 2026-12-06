@@ -49,7 +49,7 @@ public class HackReportTest {
         HackReport report = new HackReport();
         report.add("00002a19-0000-1000-8000-00805f9b34fb", new byte[] {87});
 
-        assertEquals("HACK RESULTS · 1 value(s)\nBattery Level · 57 (1 B)", report.summary());
+        assertEquals("HACK RESULTS · 1 value(s)\nBattery Level · 87 % (1 B)", report.summary());
     }
 
     @Test

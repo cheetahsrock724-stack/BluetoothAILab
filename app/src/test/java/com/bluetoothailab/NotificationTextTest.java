@@ -39,6 +39,15 @@ public class NotificationTextTest {
     }
 
     @Test
+    public void detailsLeadWithTheDecodedReadingForAStandardCharacteristic() {
+        NotificationLog log = new NotificationLog();
+        log.add(0L, "00002a19-0000-1000-8000-00805f9b34fb", new byte[] {87}, false);
+
+        assertEquals("87 %\n57\n\"W\"\n00002a19-0000-1000-8000-00805f9b34fb",
+                NotificationText.details(log.latest()));
+    }
+
+    @Test
     public void headingUsesTheStandardNameWhenThereIsOne() {
         NotificationLog log = new NotificationLog();
         log.add(0L, "00002a19-0000-1000-8000-00805f9b34fb", new byte[] {87}, false);

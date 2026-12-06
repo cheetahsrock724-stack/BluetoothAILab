@@ -23,10 +23,16 @@ public final class NotificationText {
                 + " · " + entry.type() + " · " + label(entry.characteristicUuid);
     }
 
-    /** Hex bytes, then the quoted text form when every byte prints, then the full UUID. */
+    /**
+     * The reading for a standard characteristic when one can be decoded, then the hex bytes, the
+     * quoted text form when every byte prints, and the full UUID. Hex is always kept: a notification
+     * is evidence, not only a number.
+     */
     public static String details(NotificationLog.Entry entry) {
+        String reading = GattValues.decode(entry.characteristicUuid, entry.value);
         String text = NotificationLog.text(entry.value);
-        return NotificationLog.hex(entry.value)
+        return (reading == null ? "" : reading + "\n")
+                + NotificationLog.hex(entry.value)
                 + (text == null ? "" : "\n\"" + text + "\"")
                 + "\n" + entry.characteristicUuid;
     }
