@@ -39,6 +39,15 @@ public class NotificationTextTest {
     }
 
     @Test
+    public void aStringCharacteristicShowsItsTextOnce() {
+        NotificationLog log = new NotificationLog();
+        log.add(0L, "00002a00-0000-1000-8000-00805f9b34fb", "LED ON".getBytes(), false);
+
+        assertEquals("\"LED ON\"\n4C 45 44 20 4F 4E\n00002a00-0000-1000-8000-00805f9b34fb",
+                NotificationText.details(log.latest()));
+    }
+
+    @Test
     public void detailsLeadWithTheDecodedReadingForAStandardCharacteristic() {
         NotificationLog log = new NotificationLog();
         log.add(0L, "00002a19-0000-1000-8000-00805f9b34fb", new byte[] {87}, false);

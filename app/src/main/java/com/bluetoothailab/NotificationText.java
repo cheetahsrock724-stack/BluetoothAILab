@@ -31,9 +31,13 @@ public final class NotificationText {
     public static String details(NotificationLog.Entry entry) {
         String reading = GattValues.decode(entry.characteristicUuid, entry.value);
         String text = NotificationLog.text(entry.value);
+        String quoted = text == null ? null : "\"" + text + "\"";
+        // A string characteristic's reading is already its text, so printing the quoted form again
+        // would show the same words twice.
+        boolean repeatText = quoted != null && !quoted.equals(reading);
         return (reading == null ? "" : reading + "\n")
                 + NotificationLog.hex(entry.value)
-                + (text == null ? "" : "\n\"" + text + "\"")
+                + (repeatText ? "\n" + quoted : "")
                 + "\n" + entry.characteristicUuid;
     }
 
