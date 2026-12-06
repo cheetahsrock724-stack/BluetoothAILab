@@ -82,6 +82,8 @@ public class MainActivity extends Activity {
     private SessionStore sessionStore;
     private GattSession session;
     private DeviceRow connectTarget;
+    private String bondRetryAddress;
+    private boolean bondReceiverRegistered = false;
     private final NotificationLog notifications = new NotificationLog();
     private final List<SessionSnapshot.Subscription> rearmSubscriptions = new ArrayList<>();
     private LinearLayout bleListHost;
@@ -97,8 +99,10 @@ public class MainActivity extends Activity {
     };
 
     private static class DeviceRow {
-        BluetoothDevice device; String name, address, source, services=""; int rssi; long seen;
-        DeviceRow(BluetoothDevice d, String n, int r, String src, String uuids) { device=d; name=n; address=d.getAddress(); rssi=r; source=src; services=uuids; seen=System.currentTimeMillis(); }
+        BluetoothDevice device; String name, address, source, services=""; int rssi; long seen; int bond=BondState.NONE;
+        DeviceRow(BluetoothDevice d, String n, int r, String src, String uuids) { device=d; name=n; address=d.getAddress(); bond=bondOf(d); rssi=r; source=src; services=uuids; seen=System.currentTimeMillis(); }
+        /** A row can be built before the connect permission is granted, so a refused read is not fatal. */
+        private static int bondOf(BluetoothDevice d) { try { return d.getBondState(); } catch (SecurityException e) { return BondState.NONE; } }
     }
 
 
@@ -247,32 +251,52 @@ public class MainActivity extends Activity {
     private void acceptBle(ScanResult r){try{BluetoothDevice dev=r.getDevice();String name=r.getScanRecord()!=null?r.getScanRecord().getDeviceName():null;if(name==null||name.trim().isEmpty())name=dev.getName();String uuids="";if(r.getScanRecord()!=null&&r.getScanRecord().getServiceUuids()!=null){List<String> a=new ArrayList<>();for(android.os.ParcelUuid u:r.getScanRecord().getServiceUuids())a.add(u.toString());uuids=join(a,", ");}String key=dev.getAddress();DeviceRow row=bleDevices.get(key);if(row==null){row=new DeviceRow(dev,name==null?"(name not advertised)":name,r.getRssi(),"BLE",uuids);bleDevices.put(key,row);log("BLE observed: "+row.name+" · "+key);}else{if(name!=null&&!name.isEmpty())row.name=name;row.rssi=r.getRssi();row.seen=System.currentTimeMillis();if(!uuids.isEmpty())row.services=uuids;} requestRefresh();}catch(SecurityException e){requestBtPermissions();}}
     private String join(List<String> list,String sep){StringBuilder b=new StringBuilder();for(String s:list){if(b.length()>0)b.append(sep);b.append(s);}return b.toString();}
     private void deviceCard(DeviceRow d,boolean classic){deviceCardInto(body,d,classic);}
-    private void deviceCardInto(LinearLayout host,DeviceRow d,boolean classic){String details="● "+signalLabel(d.rssi)+"  "+d.rssi+" dBm\n"+d.address+"\nServices: "+(d.services.isEmpty()?"not present in advertisement":d.services)+"\nLast seen: "+new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(d.seen))+(classic?"\n"+d.source:"");cardInto(host,d.name,details,()->select(d));}
+    private void deviceCardInto(LinearLayout host,DeviceRow d,boolean classic){String details="● "+signalLabel(d.rssi)+"  "+d.rssi+" dBm\n"+d.address+"\nBond: "+BondState.label(d.bond)+"\nServices: "+(d.services.isEmpty()?"not present in advertisement":d.services)+"\nLast seen: "+new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(d.seen))+(classic?"\n"+d.source:"");cardInto(host,d.name,details,()->select(d));}
     private String signalLabel(int r){return r>=-60?"STRONG":r>=-80?"MODERATE":"WEAK";}
     private void classicScreen(){heading("CLASSIC BLUETOOTH");note("Android adapter discovery (not BLE advertisements). Bonded devices are listed separately from newly discovered devices. Classic discovery can take up to about 12 seconds.");
         addButton("START CLASSIC DISCOVERY",this::startClassic);addButton("CANCEL DISCOVERY",this::stopClassic);
         if(adapter==null){note("Bluetooth adapter unavailable.");return;} if(!hasScanPermissions()){note("Grant Nearby devices permission to list paired or discover devices.");return;}
-        try{heading("PAIRED DEVICES");for(BluetoothDevice d:adapter.getBondedDevices()){String nm=d.getName();DeviceRow row=new DeviceRow(d,nm==null?"(unnamed paired device)":nm,0,"PAIRED","");card(row.name,"PAIRED · "+row.address,()->select(row));}}catch(SecurityException e){requestBtPermissions();}
+        try{heading("PAIRED DEVICES");for(BluetoothDevice d:adapter.getBondedDevices()){String nm=d.getName();DeviceRow row=new DeviceRow(d,nm==null?"(unnamed paired device)":nm,0,"PAIRED","");card(row.name,"PAIRED · "+BondState.label(row.bond)+" · "+row.address,()->select(row));}}catch(SecurityException e){requestBtPermissions();}
         heading("NEWLY DISCOVERED");if(classicDevices.isEmpty())note("No new classic devices discovered in this session.");for(DeviceRow d:new ArrayList<>(classicDevices.values()))deviceCard(d,true);
     }
     private final BroadcastReceiver classicReceiver=new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){String action=intent.getAction();if(BluetoothDevice.ACTION_FOUND.equals(action)){BluetoothDevice d=intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);if(d==null)return;try{String name=intent.getStringExtra(BluetoothDevice.EXTRA_NAME);if(name==null)name=d.getName();int r=intent.getShortExtra(BluetoothDevice.EXTRA_RSSI,Short.MIN_VALUE);DeviceRow row=classicDevices.get(d.getAddress());if(row==null){row=new DeviceRow(d,name==null?"(unnamed device)":name,r,"NEWLY DISCOVERED","");classicDevices.put(row.address,row);log("Classic device observed: "+row.name+" · "+row.address);}else{row.rssi=r;row.seen=System.currentTimeMillis();}requestRefresh();}catch(SecurityException e){requestBtPermissions();}}else if(BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)){log("Classic discovery finished.");toast("Classic discovery finished.");}}};
-    private void startClassic(){if(!ready())return;try{if(!classicReceiverRegistered){IntentFilter f=new IntentFilter();f.addAction(BluetoothDevice.ACTION_FOUND);f.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);if(Build.VERSION.SDK_INT>=33)registerReceiver(classicReceiver,f,Context.RECEIVER_EXPORTED);else registerReceiver(classicReceiver,f);classicReceiverRegistered=true;}if(adapter.isDiscovering())adapter.cancelDiscovery();boolean started=adapter.startDiscovery();log(started?"Classic discovery started.":"Classic discovery did not start.");toast(started?"Classic discovery started.":"Discovery did not start.");}catch(SecurityException e){requestBtPermissions();}catch(Exception e){toast("Classic discovery error: "+e.getMessage());}}
+    private void startClassic(){if(!ready())return;try{ensureBondReceiver();if(!classicReceiverRegistered){IntentFilter f=new IntentFilter();f.addAction(BluetoothDevice.ACTION_FOUND);f.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);if(Build.VERSION.SDK_INT>=33)registerReceiver(classicReceiver,f,Context.RECEIVER_EXPORTED);else registerReceiver(classicReceiver,f);classicReceiverRegistered=true;}if(adapter.isDiscovering())adapter.cancelDiscovery();boolean started=adapter.startDiscovery();log(started?"Classic discovery started.":"Classic discovery did not start.");toast(started?"Classic discovery started.":"Discovery did not start.");}catch(SecurityException e){requestBtPermissions();}catch(Exception e){toast("Classic discovery error: "+e.getMessage());}}
+    /**
+     * Bond transitions come from the system Bluetooth app, so the receiver is EXPORTED like the
+     * discovery one on Android 13+. It is registered lazily, at the first moment bonding can be
+     * offered, because registering needs BLUETOOTH_CONNECT which may not be granted at launch.
+     */
+    private void ensureBondReceiver(){if(bondReceiverRegistered)return;try{IntentFilter f=new IntentFilter(BluetoothDevice.ACTION_BOND_STATE_CHANGED);if(Build.VERSION.SDK_INT>=33)registerReceiver(bondReceiver,f,Context.RECEIVER_EXPORTED);else registerReceiver(bondReceiver,f);bondReceiverRegistered=true;}catch(SecurityException e){requestBtPermissions();}}
+    private final BroadcastReceiver bondReceiver=new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){if(!BluetoothDevice.ACTION_BOND_STATE_CHANGED.equals(intent.getAction()))return;BluetoothDevice d=intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);if(d==null)return;int state=intent.getIntExtra(BluetoothDevice.EXTRA_BOND_STATE,BondState.NONE);int previous=intent.getIntExtra(BluetoothDevice.EXTRA_PREVIOUS_BOND_STATE,BondState.NONE);try{applyBondState(d.getAddress(),previous,state);}catch(SecurityException e){requestBtPermissions();}}};
+    /** Logs the transition, updates the rows that show it, and reopens the link once a requested bond completes. */
+    private void applyBondState(String address,int previous,int state){
+        log("Bond state for "+address+": "+BondState.label(previous)+" → "+BondState.label(state));
+        DeviceRow row=deviceByAddress(address);
+        if(row!=null)row.bond=state;
+        if(connectTarget!=null&&connectTarget.address.equals(address))connectTarget.bond=state;
+        if(selected!=null&&selected.address.equals(address))selected.bond=state;
+        if(state==BondState.BONDED&&address.equals(bondRetryAddress)){bondRetryAddress=null;DeviceRow target=row!=null?row:(connectTarget!=null&&connectTarget.address.equals(address)?connectTarget:null);if(target!=null&&gatt==null){connectTarget=target;log("Bonded; opening the GATT link to "+address+".");session.connect();}}
+        if("Device Inspector".equals(page)||"BLE Scanner".equals(page)||"Classic Scanner".equals(page))showPage(page);
+    }
+    /** Asks the system to bond the selected device; the bond receiver reopens the link when it completes. */
+    private void bondSelected(){if(selected==null)return;if(!ready())return;try{ensureBondReceiver();boolean started=selected.device.createBond();bondRetryAddress=started?selected.address:null;log(started?"Bonding requested for "+selected.address+".":"Bond request refused for "+selected.address+".");toast(started?"Bonding… confirm the pairing prompt.":"Bond request was refused.");showPage("Device Inspector");}catch(SecurityException e){requestBtPermissions();}}
     private void stopClassic(){try{if(adapter!=null&&has(Manifest.permission.BLUETOOTH_CONNECT))adapter.cancelDiscovery();}catch(SecurityException ignored){}toast("Discovery cancelled.");}
     private void inspector(){heading("DEVICE INSPECTOR");if(selected==null){note("Select an observed or paired device from a scanner first. The app never connects automatically.");addButton("GO TO BLE SCANNER",()->showPage("BLE Scanner"));addButton("GO TO CLASSIC SCANNER",()->showPage("Classic Scanner"));return;}
-        card(selected.name,"Source: "+selected.source+"\nAddress: "+selected.address+"\nRSSI: "+(selected.rssi==0?"not reported":selected.rssi+" dBm")+"\nLast observed: "+new Date(selected.seen)+"\nAdvertised UUIDs: "+(selected.services.isEmpty()?"none reported":selected.services),null);
+        card(selected.name,"Source: "+selected.source+"\nAddress: "+selected.address+"\nBond: "+BondState.label(selected.bond)+"\nRSSI: "+(selected.rssi==0?"not reported":selected.rssi+" dBm")+"\nLast observed: "+new Date(selected.seen)+"\nAdvertised UUIDs: "+(selected.services.isEmpty()?"none reported":selected.services),null);
         TextView conn=text(session.status(),14,CYAN,true);body.addView(conn);
         if(gatt!=null)note("ATT MTU: "+session.mtu()+" bytes · "+session.payloadLimit()+" payload bytes per operation. GATT operations run one at a time with a "+(GATT_TIMEOUT_MS/1000)+" s timeout; a connection attempt that never answers is abandoned after "+(CONNECT_TIMEOUT_MS/1000)+" s and retried up to "+GattSession.MAX_RECONNECT_ATTEMPTS+" times.");
+        if(!BondState.isBonded(selected.bond))addButton("BOND DEVICE",this::bondSelected);
         if("BLE".equals(selected.source))addButton(gatt==null?"CONNECT AND DISCOVER GATT":"DISCONNECT",()->{if(gatt==null)connectSelected();else disconnectGatt();});else note("This selection came from Classic discovery or the bonded-device list. GATT connection is offered only for devices observed in the BLE scanner.");
         if(gatt!=null&&connectTarget!=null&&selected!=null&&!selected.address.equals(connectTarget.address))note("GATT is connected to "+connectTarget.name+" · "+connectTarget.address+"; the services below belong to that device, not to the new selection.");
         if(gatt!=null&&gatt.getServices()!=null){for(BluetoothGattService s:gatt.getServices()){heading("SERVICE · "+s.getUuid());for(BluetoothGattCharacteristic c:s.getCharacteristics())characteristicCard(s,c);}}
         notificationSection();
         if(gatt==null)note("GATT services appear only after a user-initiated connection to a connectable BLE peripheral. Classic profiles are not GATT.");
     }
-    private void connectSelected(){if(selected==null)return;if(!ready())return;try{if(adapter.isDiscovering())adapter.cancelDiscovery();connectTarget=selected;log("User initiated GATT connection to "+connectTarget.address);session.connect();showPage("Device Inspector");}catch(SecurityException e){requestBtPermissions();}}
+    private void connectSelected(){if(selected==null)return;if(!ready())return;try{if(adapter.isDiscovering())adapter.cancelDiscovery();ensureBondReceiver();connectTarget=selected;log("User initiated GATT connection to "+connectTarget.address);session.connect();showPage("Device Inspector");}catch(SecurityException e){requestBtPermissions();}}
     private void select(DeviceRow d){if(session.isRetrying()&&(connectTarget==null||!connectTarget.address.equals(d.address)))session.stopRetrying("device selection changed");selected=d;showPage("Device Inspector");}
     private void startConnection(){if(connectTarget==null){session.connectionAttemptFailed();return;}try{gatt=connectTarget.device.connectGatt(this,false,gattCallback, BluetoothDevice.TRANSPORT_LE);transport.setGatt(gatt);if(gatt==null){toast("Connect request was refused.");session.connectionAttemptFailed();}}catch(SecurityException e){requestBtPermissions();session.connectionAttemptFailed();}catch(Exception e){toast("Connect failed: "+e.getMessage());session.connectionAttemptFailed();}}
     private final BluetoothGattCallback gattCallback=new BluetoothGattCallback(){
-        @Override public void onConnectionStateChange(BluetoothGatt g,int statusCode,int newState){runOnUiThread(()->{boolean up=statusCode==BluetoothGatt.GATT_SUCCESS&&newState==BluetoothProfile.STATE_CONNECTED;if(!up)closeGatt(g);session.connectionStateChanged(statusCode,up);});}
+        @Override public void onConnectionStateChange(BluetoothGatt g,int statusCode,int newState){runOnUiThread(()->{boolean up=statusCode==BluetoothGatt.GATT_SUCCESS&&newState==BluetoothProfile.STATE_CONNECTED;if(!up){closeGatt(g);log("GATT connection failure: "+GattFailures.explain(statusCode));}session.connectionStateChanged(statusCode,up);});}
         @Override public void onServicesDiscovered(BluetoothGatt g,int statusCode){runOnUiThread(()->{session.servicesDiscovered(statusCode);if(statusCode==BluetoothGatt.GATT_SUCCESS)rearmSubscriptions();});}
         @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,int statusCode){byte[] v=c.getValue();runOnUiThread(()->{toast(statusCode==0?"Read: "+hex(v):"Read failed · "+statusCode);log("Characteristic read "+c.getUuid()+": "+hex(v));session.characteristicRead(c.getUuid().toString(),statusCode);});}
         @Override public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int statusCode){runOnUiThread(()->{toast(statusCode==0?"Write complete":"Write failed · "+statusCode);log("Characteristic write result "+c.getUuid()+" · "+statusCode);session.characteristicWrite(c.getUuid().toString(),statusCode);});}
@@ -344,5 +368,5 @@ public class MainActivity extends Activity {
     @Override protected void onResume(){super.onResume();if(initialized&&"Settings".equals(page))showPage(page);}
     @Override protected void onSaveInstanceState(Bundle out){super.onSaveInstanceState(out);out.putString(KEY_SNAPSHOT,currentSnapshot().encode());}
     @Override protected void onStop(){super.onStop();if(scanning)stopBle();try{if(adapter!=null&&adapter.isDiscovering())adapter.cancelDiscovery();}catch(SecurityException ignored){}}
-    @Override protected void onDestroy(){if(scanning)stopBle();session.clear();if(gatt!=null){try{gatt.disconnect();gatt.close();}catch(SecurityException ignored){}gatt=null;}if(classicReceiverRegistered){try{unregisterReceiver(classicReceiver);}catch(Exception ignored){}classicReceiverRegistered=false;}super.onDestroy();}
+    @Override protected void onDestroy(){if(scanning)stopBle();session.clear();if(gatt!=null){try{gatt.disconnect();gatt.close();}catch(SecurityException ignored){}gatt=null;}if(classicReceiverRegistered){try{unregisterReceiver(classicReceiver);}catch(Exception ignored){}classicReceiverRegistered=false;}if(bondReceiverRegistered){try{unregisterReceiver(bondReceiver);}catch(Exception ignored){}bondReceiverRegistered=false;}super.onDestroy();}
 }
