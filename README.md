@@ -104,7 +104,7 @@ arduino-cli compile --fqbn esp32:esp32:esp32 esp32/BluetoothAILabEsp32
 arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:esp32 esp32/BluetoothAILabEsp32
 ```
 
-Then, in the app: open **BLE Scanner**, scan, select `BluetoothAILab-ESP32`, and tap **CONNECT AND DISCOVER GATT**. The characteristic then offers READ, WRITE VALUE and ENABLE NOTIFICATIONS: send `UTF-8:LED ON` (the app's UTF-8 prefix) and watch the notification in the activity log. The Controller screen's documented-shortcut form accepts the same service and characteristic UUIDs.
+Then, in the app: open **BLE Scanner**, scan, select `BluetoothAILab-ESP32`, and tap **CONNECT AND DISCOVER GATT**. The characteristic then offers READ, WRITE VALUE and ENABLE NOTIFICATIONS: send `UTF-8:LED ON` (the app's UTF-8 prefix) and watch the value appear in the LATEST VALUE card under NOTIFICATIONS in the Device Inspector, with the same value in both exports. The Controller screen's documented-shortcut form accepts the same service and characteristic UUIDs.
 
 ## Not implemented / limitations
 
@@ -113,7 +113,7 @@ Then, in the app: open **BLE Scanner**, scan, select `BluetoothAILab-ESP32`, and
 - Classic discovery is implemented; Classic profile/RFCOMM communication is not. GATT inspection and ESP32 control apply to BLE peripherals only.
 - Notification activation uses the standard Client Characteristic Configuration Descriptor (CCCD). Vendor-specific subscription flows are not inferred.
 - The app assumes no ESP32 UUIDs, payloads or commands and only offers what the connected peripheral actually exposes. The optional sketch under `esp32/` documents one example contract, but that firmware is yours to flash and is not part of the app.
-- Scanner rows and the live activity log are held in memory for the current app process; the log keeps the newest 300 lines and the notification history the newest 200 values, so a characteristic that streams data cannot grow either without limit. SAVE SESSION in the Activity Log stores a finished session (its CSV and JSON exports plus a one-line summary) in app-private storage; saved sessions are listed there for re-export and survive the app being closed, but nothing is uploaded and nothing is stored unless you save.
+- Scanner rows and the live activity log are held in memory for the current app process; the log keeps the newest 300 lines and the notification history the newest 200 values, so a characteristic that streams data cannot grow either without limit; incoming values are not written to the activity log one line per value, so a stream cannot churn it. SAVE SESSION in the Activity Log stores a finished session (its CSV and JSON exports plus a one-line summary) in app-private storage; saved sessions are listed there for re-export and survive the app being closed, but nothing is uploaded and nothing is stored unless you save.
 
 ## Safety
 

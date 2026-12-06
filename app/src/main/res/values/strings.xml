@@ -4,6 +4,8 @@
     <string name="status_connection">●  %1$s  ·  %2$s</string>
     <string name="assistant_selected_query">Explain selected device and available services</string>
     <string name="notification_empty">No notification values yet. Enable notifications on a characteristic above; incoming values are listed here and included in CSV/JSON exports.</string>
+    <string name="notification_latest">LATEST VALUE</string>
+    <string name="notification_waiting">Waiting for the first value…</string>
     <plurals name="notification_summary">
         <item quantity="one">%1$d value this session (newest first, showing up to %2$d of %3$d kept).</item>
         <item quantity="other">%1$d values this session (newest first, showing up to %2$d of %3$d kept).</item>

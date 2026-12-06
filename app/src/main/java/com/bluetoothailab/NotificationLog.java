@@ -51,6 +51,11 @@ public final class NotificationLog {
         return new ArrayList<>(entries);
     }
 
+    /** The newest entry, or null when nothing has arrived; avoids copying the whole history per value. */
+    public Entry latest() {
+        return entries.peekLast();
+    }
+
     public int size() {
         return entries.size();
     }

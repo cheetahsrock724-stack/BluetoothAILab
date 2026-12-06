@@ -29,6 +29,7 @@ import android.os.Handler;
 import android.os.Looper;
 import android.provider.Settings;
 import android.text.InputType;
+import android.text.TextUtils;
 import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
@@ -83,7 +84,7 @@ public class MainActivity extends Activity {
     private final NotificationLog notifications = new NotificationLog();
     private LinearLayout bleListHost;
     private LinearLayout notificationHost;
-    private TextView notificationSummary;
+    private TextView notificationSummary, latestTitle, latestDetails;
     private boolean refreshPending;
     private final Runnable refreshRunnable = new Runnable() {
         @Override public void run() {
@@ -132,7 +133,7 @@ public class MainActivity extends Activity {
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     private TextView text(String s,int size,int color,boolean bold){TextView t=new TextView(this); t.setText(s); t.setTextSize(size); t.setTextColor(color); if(bold)t.setTypeface(Typeface.DEFAULT,Typeface.BOLD); return t;}
     private void showPage(String p) {
-        page=p; bleListHost=null; notificationHost=null; notificationSummary=null; body.removeAllViews();
+        page=p; bleListHost=null; notificationHost=null; notificationSummary=null; latestTitle=null; latestDetails=null; body.removeAllViews();
         sectionNav();
         if(p.equals("Dashboard")) dashboard(); else if(p.equals("BLE Scanner")) bleScreen(); else if(p.equals("Classic Scanner")) classicScreen(); else if(p.equals("Device Inspector")) inspector(); else if(p.equals("ESP32 Controller")) controller(); else if(p.equals("AI Assistant")) assistant(); else if(p.equals("Activity Log")) logs(); else settings();
         status.setText(scanning?getString(R.string.status_scanning,page.toUpperCase(Locale.US)):getString(R.string.status_connection,session.status().toUpperCase(Locale.US),page.toUpperCase(Locale.US)));
@@ -148,7 +149,8 @@ public class MainActivity extends Activity {
     private void addButton(String label,Runnable action){Button b=button(label); b.setOnClickListener(v->action.run()); LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48)); lp.setMargins(0,dp(4),0,dp(4)); body.addView(b,lp);}
     private void card(String title,String details,Runnable tap){cardInto(body,title,details,tap);}
     private void cardInto(LinearLayout host,String title,String details,Runnable tap){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));host.addView(cardView(title,details,tap),lp);}
-    private LinearLayout cardView(String title,String details,Runnable tap){LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);c.setPadding(dp(14),dp(11),dp(14),dp(11));c.setBackgroundColor(PANEL);TextView a=text(title,15,0xffe8f7fb,true);c.addView(a);TextView d=text(details,12,MUTED,false);d.setPadding(0,dp(5),0,0);c.addView(d);if(tap!=null)c.setOnClickListener(v->tap.run());return c;}
+    private LinearLayout cardShell(){LinearLayout c=new LinearLayout(this);c.setOrientation(LinearLayout.VERTICAL);c.setPadding(dp(14),dp(11),dp(14),dp(11));c.setBackgroundColor(PANEL);return c;}
+    private LinearLayout cardView(String title,String details,Runnable tap){LinearLayout c=cardShell();c.addView(text(title,15,0xffe8f7fb,true));TextView d=text(details,12,MUTED,false);d.setPadding(0,dp(5),0,0);c.addView(d);if(tap!=null)c.setOnClickListener(v->tap.run());return c;}
     private void dashboard(){
         heading("FIELD DASHBOARD"); note("Observe nearby Bluetooth radio traffic using this phone's hardware. No device connects unless you select it.");
         card("BLE DEVICES OBSERVED",bleDevices.size()+" unique device(s) in this session",()->showPage("BLE Scanner"));
@@ -227,8 +229,8 @@ public class MainActivity extends Activity {
         @Override public void onServicesDiscovered(BluetoothGatt g,int statusCode){runOnUiThread(()->session.servicesDiscovered(statusCode));}
         @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,int statusCode){byte[] v=c.getValue();runOnUiThread(()->{toast(statusCode==0?"Read: "+hex(v):"Read failed · "+statusCode);log("Characteristic read "+c.getUuid()+": "+hex(v));session.characteristicRead(c.getUuid().toString(),statusCode);});}
         @Override public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int statusCode){runOnUiThread(()->{toast(statusCode==0?"Write complete":"Write failed · "+statusCode);log("Characteristic write result "+c.getUuid()+" · "+statusCode);session.characteristicWrite(c.getUuid().toString(),statusCode);});}
-        @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c){byte[] copy=c.getValue()==null?new byte[0]:c.getValue().clone();runOnUiThread(()->{log("Notification "+c.getUuid()+": "+hex(copy));session.notification(c.getUuid().toString(),copy);});}
-        @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c,byte[] value){byte[] copy=value.clone();runOnUiThread(()->{log("Notification "+c.getUuid()+": "+hex(copy));session.notification(c.getUuid().toString(),copy);});}
+        @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c){byte[] copy=c.getValue()==null?new byte[0]:c.getValue().clone();runOnUiThread(()->{session.notification(c.getUuid().toString(),copy);});}
+        @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c,byte[] value){byte[] copy=value.clone();runOnUiThread(()->{session.notification(c.getUuid().toString(),copy);});}
         @Override public void onMtuChanged(BluetoothGatt g,int mtu,int status){runOnUiThread(()->session.mtuChanged(mtu,status));}
         @Override public void onDescriptorWrite(BluetoothGatt g,BluetoothGattDescriptor d,int statusCode){runOnUiThread(()->{toast("Descriptor write result: "+statusCode);UUID owner=d.getCharacteristic()==null?null:d.getCharacteristic().getUuid();session.descriptorWrite(owner==null?null:owner.toString(),statusCode);});}
     };
@@ -243,11 +245,15 @@ public class MainActivity extends Activity {
     private void writeValue(BluetoothGattCharacteristic c,byte[] val){int p=c.getProperties();boolean withoutResponse=(p&BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0&&(p&BluetoothGattCharacteristic.PROPERTY_WRITE)==0;if(session.writeCharacteristic(c.getUuid().toString(),val,withoutResponse))log("GATT write sent to "+c.getUuid()+": "+hex(val));}
     private String toggleLabel(BluetoothGattCharacteristic c){return (session.isSubscribed(c.getUuid().toString())?"DISABLE":"ENABLE")+" NOTIFICATIONS "+shortUuid(c.getUuid());}
     private void toggleNotify(BluetoothGattCharacteristic c){String uuid=c.getUuid().toString();if(session.isSubscribed(uuid)){session.unsubscribe(uuid);return;}session.subscribe(uuid,(c.getProperties()&BluetoothGattCharacteristic.PROPERTY_NOTIFY)==0);}
-    private void notificationSection(){heading("NOTIFICATIONS");notificationSummary=noteInto(body,"");notificationHost=new LinearLayout(this);notificationHost.setOrientation(LinearLayout.VERTICAL);body.addView(notificationHost);renderNotifications();}
+    private void notificationSection(){heading("NOTIFICATIONS");notificationSummary=noteInto(body,"");latestCard();notificationHost=new LinearLayout(this);notificationHost.setOrientation(LinearLayout.VERTICAL);body.addView(notificationHost);renderNotifications();updateLatest();}
+    private void latestCard(){LinearLayout c=cardShell();latestTitle=text(getString(R.string.notification_latest),15,0xffe8f7fb,true);latestDetails=text(getString(R.string.notification_waiting),12,MUTED,false);latestDetails.setPadding(0,dp(5),0,0);latestDetails.setMaxLines(3);latestDetails.setEllipsize(TextUtils.TruncateAt.END);c.addView(latestTitle);c.addView(latestDetails);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));body.addView(c,lp);}
     private void renderNotifications(){if(notificationHost==null)return;notificationHost.removeAllViews();List<NotificationLog.Entry> list=notifications.entries();for(int i=list.size()-1;i>=0&&i>=list.size()-NOTIFICATION_ROWS_SHOWN;i--)notificationHost.addView(notificationCard(list.get(i)));updateNotificationSummary();}
     private void updateNotificationSummary(){if(notificationSummary==null)return;int count=notifications.size();notificationSummary.setText(count==0?getString(R.string.notification_empty):getResources().getQuantityString(R.plurals.notification_summary,count,count,NOTIFICATION_ROWS_SHOWN,NotificationLog.MAX_ENTRIES));}
-    private void notificationArrived(){if(notificationHost==null)return;updateNotificationSummary();notificationHost.addView(notificationCard(notifications.entries().get(notifications.size()-1)),0);if(notificationHost.getChildCount()>NOTIFICATION_ROWS_SHOWN)notificationHost.removeViewAt(NOTIFICATION_ROWS_SHOWN);}
-    private LinearLayout notificationCard(NotificationLog.Entry e){String plain=NotificationLog.text(e.value);return cardView(new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(e.at))+" · "+e.type()+" · "+shortUuidText(e.characteristicUuid),NotificationLog.hex(e.value)+(plain==null?"":"\n\""+plain+"\"")+"\n"+e.characteristicUuid,null);}
+    private void notificationArrived(){if(notificationHost==null)return;updateNotificationSummary();updateLatest();}
+    private void updateLatest(){if(latestTitle==null)return;NotificationLog.Entry e=notifications.latest();if(e==null){latestTitle.setText(getString(R.string.notification_latest));latestDetails.setText(getString(R.string.notification_waiting));return;}latestTitle.setText(notificationHeading(e));latestDetails.setText(notificationDetails(e));}
+    private LinearLayout notificationCard(NotificationLog.Entry e){return cardView(notificationHeading(e),notificationDetails(e),null);}
+    private String notificationHeading(NotificationLog.Entry e){return new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(e.at))+" · "+e.type()+" · "+shortUuidText(e.characteristicUuid);}
+    private String notificationDetails(NotificationLog.Entry e){String plain=NotificationLog.text(e.value);return NotificationLog.hex(e.value)+(plain==null?"":"\n\""+plain+"\"")+"\n"+e.characteristicUuid;}
     private String shortUuidText(String uuid){return uuid==null||uuid.length()<8?String.valueOf(uuid):uuid.substring(0,8);}
     private String hex(byte[] b){if(b==null)return "(no value)";StringBuilder s=new StringBuilder();for(byte x:b)s.append(String.format(Locale.US,"%02X ",x));return s.toString().trim();}
     private void controller(){heading("ESP32 CONTROLLER");note("Connect to your own ESP32 using Device Inspector first. No UUIDs, payloads, or commands are assumed. Configure values only from your device's documentation.");if(selected!=null)card("CURRENT SELECTION",selected.name+" · "+selected.address+"\n"+session.status(),null);else note("No device selected.");

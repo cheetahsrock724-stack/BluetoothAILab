@@ -51,6 +51,38 @@ public class NotificationLogTest {
     }
 
     @Test
+    public void latestIsTheNewestValue() {
+        NotificationLog log = new NotificationLog();
+        assertNull(log.latest());
+
+        log.add(1_000L, CHAR_A, new byte[] {1}, false);
+        log.add(2_000L, CHAR_A, new byte[] {2}, true);
+
+        assertEquals(2_000L, log.latest().at);
+        assertEquals("02", NotificationLog.hex(log.latest().value));
+    }
+
+    @Test
+    public void latestSurvivesTheCapDroppingOldEntries() {
+        NotificationLog log = new NotificationLog();
+        for (int i = 0; i < NotificationLog.MAX_ENTRIES + 2; i++) {
+            log.add(i, CHAR_A, new byte[] {(byte) i}, false);
+        }
+
+        assertEquals((long) (NotificationLog.MAX_ENTRIES + 1), log.latest().at);
+    }
+
+    @Test
+    public void clearingForgetsTheLatestValue() {
+        NotificationLog log = new NotificationLog();
+        log.add(1_000L, CHAR_A, new byte[] {1}, false);
+
+        log.clear();
+
+        assertNull(log.latest());
+    }
+
+    @Test
     public void nullValuesAreIgnored() {
         NotificationLog log = new NotificationLog();
         log.add(1_000L, CHAR_A, null, false);
