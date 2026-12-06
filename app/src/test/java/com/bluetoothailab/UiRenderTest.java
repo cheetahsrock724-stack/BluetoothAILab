@@ -234,6 +234,9 @@ public class UiRenderTest {
         trace.finalRoute("this phone's speaker");
         setField(activity, "lastToneRoute", "this phone's speaker");
         setField(activity, "lastToneTrace", trace);
+        setField(activity, "lastAudioCheck", AudioCheck.of(true,
+                "BtAILab Buds · Bluetooth media (A2DP)", true,
+                AudioRoute.BUILTIN_SPEAKER, "this phone's speaker"));
         renderPage(activity, "Device Inspector", "41-route-diagnostic", 1080, 3800);
         assertHasText(activity, "body", "ROUTE DIAGNOSTIC");
         assertHasText(activity, "body", "App request: accepted");
@@ -244,8 +247,12 @@ public class UiRenderTest {
         findButton(activity, "COPY DIAGNOSTIC").performClick();
         android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
                 activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-        assertTrue(clipboard.getPrimaryClip().getItemAt(0).getText().toString()
-                .contains("First try — Bluetooth music"));
+        String copied = clipboard.getPrimaryClip().getItemAt(0).getText().toString();
+        assertTrue(copied, copied.contains("BLUETOOTH AUDIO CHECK"));
+        assertTrue(copied, copied.contains("Media audio: ON"));
+        assertTrue(copied, copied.contains("Phone speaker selected: YES"));
+        assertTrue(copied, copied.contains("ROUTE DIAGNOSTIC"));
+        assertTrue(copied, copied.contains("First try — Bluetooth music"));
     }
 
     @Test

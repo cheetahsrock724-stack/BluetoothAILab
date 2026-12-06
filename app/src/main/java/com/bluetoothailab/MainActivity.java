@@ -1012,11 +1012,8 @@ public class MainActivity extends Activity {
         diagnosticLabel.setPadding(0,dp(12),0,0);c.addView(diagnosticLabel);
         soundDiagnostic=Ui.label(this,diagnosticText(),Ui.MUTED,10.5f,0f,false);
         soundDiagnostic.setLineSpacing(dp(3),1f);soundDiagnostic.setPadding(0,dp(4),0,0);c.addView(soundDiagnostic);
-        Button copyDiagnostic=smallButton(getString(R.string.audio_diagnostic_copy),()->{
-            String text=lastToneTrace.format();
-            if(text.isEmpty()){toast(getString(R.string.audio_diagnostic_copy_empty));return;}
-            copyToClipboard(getString(R.string.audio_diagnostic)+"\n\n"+text);
-        });
+        Button copyDiagnostic=smallButton(getString(R.string.audio_diagnostic_copy),
+                ()->copyToClipboard(audioReport()));
         LinearLayout.LayoutParams copyLp=new LinearLayout.LayoutParams(-1,dp(38));copyLp.setMargins(0,dp(10),0,0);
         c.addView(copyDiagnostic,copyLp);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,dp(5),0,dp(5)); body.addView(c,lp);
@@ -1024,6 +1021,15 @@ public class MainActivity extends Activity {
     private String toneStatusText(){return "not played yet".equals(lastToneRoute)?getString(R.string.audio_not_played):lastToneRoute;}
     private String diagnosticText(){String text=lastToneTrace.format();return text.isEmpty()?getString(R.string.audio_diagnostic_empty):text;}
     private String audioCheckText(){return lastAudioCheck==null?getString(R.string.audio_check_help):lastAudioCheck.summary();}
+    /** One paste covers the connection check and the tone's route attempts. */
+    private String audioReport(){
+        StringBuilder report=new StringBuilder();
+        report.append(getString(R.string.audio_check_title)).append('\n');
+        report.append(lastAudioCheck==null?getString(R.string.audio_check_copy_not_run):lastAudioCheck.summary());
+        report.append("\n\n").append(getString(R.string.audio_diagnostic)).append('\n');
+        report.append(diagnosticText());
+        return report.toString();
+    }
     private void runAudioCheck(){
         if(audioCheckDetails!=null)audioCheckDetails.setText(getString(R.string.audio_check_running));
         audioOut.check(result->runOnUiThread(()->{lastAudioCheck=result;refreshSoundCard();}));
