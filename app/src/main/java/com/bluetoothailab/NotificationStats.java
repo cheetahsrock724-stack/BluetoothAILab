@@ -114,6 +114,20 @@ public final class NotificationStats {
         return count == 0;
     }
 
+    /** The localized Inspector line; the JSON export keeps the plain describe() above. */
+    public String describe(android.content.Context context) {
+        if (count == 0) {
+            return context.getString(R.string.stats_empty);
+        }
+        if (count == 1) {
+            return context.getString(R.string.stats_single);
+        }
+        return context.getString(R.string.stats_values, count, formatDuration(spanMillis),
+                String.format(Locale.US, "%.2f", valuesPerSecond),
+                formatDuration(minIntervalMillis), formatDuration(Math.round(medianIntervalMillis)),
+                formatDuration(maxIntervalMillis));
+    }
+
     /** One line for the Inspector and the session summary; the numbers match the JSON export. */
     public String describe() {
         if (count == 0) {

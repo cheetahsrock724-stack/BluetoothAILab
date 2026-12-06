@@ -1,5 +1,7 @@
 package com.bluetoothailab;
 
+import android.content.Context;
+
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -69,6 +71,15 @@ public final class LinkQuality {
 
     public void clear() {
         samples.clear();
+    }
+
+    /** The same summary with Android resources, for the Inspector. */
+    public String describe(Context context) {
+        if (samples.isEmpty()) {
+            return context.getString(R.string.link_empty);
+        }
+        return context.getString(R.string.link_stats, samples.size(), latest(), min(), max(),
+                String.format(Locale.US, "%.1f", average()));
     }
 
     public String describe() {

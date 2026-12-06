@@ -75,6 +75,24 @@ public class UiRenderTest {
         assertOnlyAudioCardsOfferATone(activity, "body", 2);
     }
 
+    /** The Spanish resources must actually reach the real screens, not just the resource files. */
+    @Test
+    @Config(sdk = 33, qualifiers = "es-rES-w411dp-h891dp-xxhdpi")
+    public void spanishCopyIsRendered() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        activity.getWindow().getDecorView().measure(
+                View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
+        activity.getWindow().getDecorView().layout(0, 0, W, H);
+        assertHasText(activity, "body", "PANEL DE CAMPO");
+        assertHasText(activity, "body", "SE NECESITA ACCESO A BLUETOOTH");
+        assertHasText(activity, "body", "INSPECCIONAR DISPOSITIVO");
+        render(activity, "26-spanish-dashboard");
+        renderPage(activity, "BLE Scanner", "27-spanish-scanner");
+        assertHasText(activity, "body", "ESCÁNER BLE");
+        assertHasText(activity, "body", "BORRAR RESULTADOS");
+    }
+
     /** An opt-in remembered device must be visible on the Dashboard across an app start. */
     @Test
     public void rememberedDevicesAppearOnDashboard() throws Exception {

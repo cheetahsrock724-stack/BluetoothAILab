@@ -1,5 +1,7 @@
 package com.bluetoothailab;
 
+import android.content.Context;
+
 import java.util.ArrayList;
 import java.util.List;
 
@@ -114,6 +116,40 @@ final class AudioRoute {
                     + "Settings › Bluetooth (not only in this app), then reopen this screen.");
         }
         return text.toString();
+    }
+
+    /** The same summary with Android resources, for the screen; the English method above stays for tests. */
+    static String summary(Context context, List<Output> outputs) {
+        Output media = first(outputs, BLUETOOTH_A2DP);
+        if (media == null) {
+            media = first(outputs, BLE_HEADSET);
+        }
+        if (media == null) {
+            media = first(outputs, BLE_SPEAKER);
+        }
+        Output call = first(outputs, BLUETOOTH_SCO);
+        String text = context.getString(R.string.audio_summary,
+                media == null ? context.getString(R.string.audio_not_connected) : label(context, media.type, media.name),
+                call == null ? context.getString(R.string.audio_not_connected) : label(context, call.type, call.name));
+        return text + "\n" + context.getString(hasHeadset(outputs) ? R.string.audio_route_present : R.string.audio_route_absent);
+    }
+
+    static String label(Context context, int type, String product) {
+        String name = product == null ? "" : product.trim();
+        String kind = kind(context, type);
+        return name.isEmpty() ? kind : name + " · " + kind;
+    }
+
+    static String kind(Context context, int type) {
+        if (type == BUILTIN_SPEAKER) return context.getString(R.string.audio_kind_speaker);
+        if (type == BLUETOOTH_A2DP) return context.getString(R.string.audio_kind_a2dp);
+        if (type == BLUETOOTH_SCO) return context.getString(R.string.audio_kind_sco);
+        if (type == BLE_HEADSET) return context.getString(R.string.audio_kind_ble_headset);
+        if (type == BLE_SPEAKER) return context.getString(R.string.audio_kind_ble_speaker);
+        if (type == HEARING_AID) return context.getString(R.string.audio_kind_hearing);
+        if (type == WIRED_HEADPHONES || type == WIRED_HEADSET) return context.getString(R.string.audio_kind_wired);
+        if (type == USB_HEADSET || type == USB_DEVICE) return context.getString(R.string.audio_kind_usb);
+        return context.getString(R.string.audio_kind_other);
     }
 
     static boolean hasHeadset(List<Output> outputs) {

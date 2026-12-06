@@ -66,6 +66,23 @@ public final class HackReport {
         return new ArrayList<>(rows);
     }
 
+    /** The localized card body; the plain summary() below stays for logs and tests. */
+    public String summary(android.content.Context context) {
+        if (rows.isEmpty()) {
+            return context.getString(R.string.hack_empty);
+        }
+        StringBuilder out = new StringBuilder(context.getString(R.string.hack_header, size() - failures()));
+        if (failures() > 0) {
+            out.append(" · ").append(context.getString(R.string.hack_failed, failures()));
+        }
+        for (Row row : rows) {
+            out.append('\n').append(label(row.characteristicUuid)).append(" · ")
+                    .append(row.ok() ? (row.reading != null ? row.reading : row.valueHex)
+                            + " (" + row.length + " B)" : context.getString(R.string.hack_read_failed));
+        }
+        return out.toString();
+    }
+
     /** A header, then one line per characteristic: its name and value in bytes. */
     public String summary() {
         if (rows.isEmpty()) {

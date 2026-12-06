@@ -159,11 +159,11 @@ public class MainActivity extends Activity {
         View mark=new View(this); mark.setBackground(Ui.rounded(Ui.ACCENT,dp(3),0,0)); LinearLayout.LayoutParams mlp=new LinearLayout.LayoutParams(dp(4),dp(23)); mlp.setMargins(0,0,dp(11),0); brandRow.addView(mark,mlp);
         TextView brand=Ui.label(this,"BLUETOOTH / AI LAB",Ui.TEXT,19,.06f,true); brandRow.addView(brand);
         header.addView(brandRow);
-        TextView sub=Ui.label(this,"PASSIVE INSPECTION · LOCAL ONLY",Ui.MUTED,10,.10f,true); sub.setSingleLine(false); sub.setMaxLines(2); sub.setPadding(dp(15),dp(7),0,0); header.addView(sub,new LinearLayout.LayoutParams(-1,-2));
+        TextView sub=Ui.label(this,getString(R.string.header_subtitle),Ui.MUTED,10,.10f,true); sub.setSingleLine(false); sub.setMaxLines(2); sub.setPadding(dp(15),dp(7),0,0); header.addView(sub,new LinearLayout.LayoutParams(-1,-2));
         // The stamp gets its own line under the status chip: at a large font the two together
         // could not share one row, and they already only just fit at 1.3.
         LinearLayout statusRow=new LinearLayout(this); statusRow.setOrientation(LinearLayout.VERTICAL);
-        status=Ui.label(this,"●  READY",Ui.MUTED,10,.06f,true); status.setSingleLine(true); status.setPadding(dp(12),dp(7),dp(12),dp(7)); status.setBackground(Ui.chip(Ui.MUTED,dp(20)));
+        status=Ui.label(this,"●  "+getString(R.string.state_ready),Ui.MUTED,10,.06f,true); status.setSingleLine(true); status.setPadding(dp(12),dp(7),dp(12),dp(7)); status.setBackground(Ui.chip(Ui.MUTED,dp(20)));
         statusRow.addView(status,new LinearLayout.LayoutParams(-2,-2));
         TextView build=Ui.label(this,buildStamp(),Ui.MUTED,10,.04f,true); build.setGravity(Gravity.END); build.setSingleLine(true);
         // Wrap the stamp and align it to the row end: a full-width text view could be clipped to its
@@ -239,9 +239,9 @@ public class MainActivity extends Activity {
     private void hackSelected(){
         if(selected==null){toast("Select a device first.");return;}
         if(!ready())return;
-        new AlertDialog.Builder(this).setTitle("HACK DEVICE · "+selected.address)
+        new AlertDialog.Builder(this).setTitle(getString(R.string.copy_199,selected.address))
                 .setMessage("This runs only what Android allows an app: connect, enumerate services and characteristics, and read each characteristic that exposes READ.\n\nOnly continue for hardware you own or are authorized to test.")
-                .setNegativeButton("Cancel",null)
+                .setNegativeButton(getString(R.string.copy_118),null)
                 .setPositiveButton("I am authorized · run",(d,w)->hackRun()).show();
     }
     private void hackRun(){
@@ -289,9 +289,9 @@ public class MainActivity extends Activity {
     private void sampleRssi(){if(gatt==null){toast("Connect first.");return;}try{if(!gatt.readRemoteRssi())toast("This link did not accept an RSSI read.");}catch(SecurityException e){requestBtPermissions();}}
     private boolean linkUp(){return gatt!=null&&session.status().toUpperCase(Locale.US).startsWith("CONNECTED");}
     /** A short connection state for the header chip; the page name is already in the nav. */
-    private String stateChip(){String s=session.status();String u=s.toUpperCase(Locale.US);if(u.startsWith("CONNECTED"))return "●  CONNECTED";if(u.startsWith("DISCONNECTED"))return "●  NOT CONNECTED";if(u.startsWith("CONNECTING"))return "●  CONNECTING";return "●  "+(u.length()>26?u.substring(0,26)+"…":u);}
+    private String stateChip(){String s=session.status();String u=s.toUpperCase(Locale.US);if(u.startsWith("CONNECTED"))return "●  "+getString(R.string.state_connected);if(u.startsWith("DISCONNECTED"))return "●  "+getString(R.string.state_not_connected);if(u.startsWith("CONNECTING"))return "●  "+getString(R.string.state_connecting);return "●  "+(u.length()>26?u.substring(0,26)+"…":u);}
     /** Which build is installed, so a stale APK is visible at a glance. */
-    private String buildStamp(){try{android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);return "BUILD "+info.versionName+" · "+new SimpleDateFormat("HH:mm",Locale.US).format(new Date(info.lastUpdateTime));}catch(Exception e){return "BUILD "+appVersion();}}
+    private String buildStamp(){try{android.content.pm.PackageInfo info=getPackageManager().getPackageInfo(getPackageName(),0);return getString(R.string.build_stamp,info.versionName,new SimpleDateFormat("HH:mm",Locale.US).format(new Date(info.lastUpdateTime)));}catch(Exception e){return getString(R.string.build_stamp,appVersion(),"");}}
     private int dp(float v){return (int)(v*getResources().getDisplayMetrics().density+.5f);}
     private TextView text(String s,int size,int color,boolean bold){return Ui.label(this,s,color,size,0f,bold);}
     private void showPage(String p) {
@@ -308,7 +308,7 @@ public class MainActivity extends Activity {
         }
     }
     /** The header chip: scanning, connected, or the session state, in one colour-coded place. */
-    private void updateStatusChip(){if(status==null)return;status.setText(scanning?"●  SCANNING":stateChip());int tone=scanning?Ui.ACCENT:linkUp()?Ui.OK:gatt!=null?Ui.ACCENT:Ui.MUTED;status.setTextColor(tone);status.setContentDescription(getString(R.string.cd_status,status.getText()));status.setBackground(Ui.chip(tone,dp(20)));
+    private void updateStatusChip(){if(status==null)return;status.setText(scanning?"●  "+getString(R.string.state_scanning):stateChip());int tone=scanning?Ui.ACCENT:linkUp()?Ui.OK:gatt!=null?Ui.ACCENT:Ui.MUTED;status.setTextColor(tone);status.setContentDescription(getString(R.string.cd_status,status.getText()));status.setBackground(Ui.chip(tone,dp(20)));
     }
     private void sectionNav(){
         if(navInner==null)return;
@@ -429,8 +429,8 @@ public class MainActivity extends Activity {
     /** Remembered devices from earlier launches; tap a row to select it without rescanning. */
     private void recentSection(){
         if(!rememberRecent||recentDevices.isEmpty())return;
-        heading("RECENTLY SEEN");
-        note("Remembered on this phone only; nothing is uploaded. Tap a device to select it, or turn this off in Settings.");
+        heading(getString(R.string.copy_013));
+        note(getString(R.string.copy_014));
         int shown=0;
         for(RecentDevices.Entry entry:recentDevices.entries()){
             if(shown++>=6)break;
@@ -494,9 +494,9 @@ public class MainActivity extends Activity {
         facts.add(Diagnostics.fact("Last tone route",lastToneRoute));
         String report=Diagnostics.report(appVersion(),SessionExport.iso(System.currentTimeMillis()),facts);
         log("Diagnostic report generated ("+facts.size()+" facts).");
-        new AlertDialog.Builder(this).setTitle("Diagnostic report").setMessage(report)
-                .setNegativeButton("Close",null)
-                .setPositiveButton("Share",(d,w)->shareText(report,"Bluetooth AI Lab diagnostic report")).show();
+        new AlertDialog.Builder(this).setTitle(getString(R.string.copy_128)).setMessage(report)
+                .setNegativeButton(getString(R.string.copy_126),null)
+                .setPositiveButton(getString(R.string.copy_129),(d,w)->shareText(report,"Bluetooth AI Lab diagnostic report")).show();
     }
     /** Runs the scripted session engine end to end, without a radio, and shows every step. */
     private void showSelfCheck(){
@@ -509,27 +509,28 @@ public class MainActivity extends Activity {
         }
         String report=out.toString();
         log("Session self-check: "+passed+"/"+steps.size()+" steps passed.");
-        new AlertDialog.Builder(this).setTitle(SessionSelfCheck.allPassed(steps)?"Self-check passed":"Self-check found a failure")
+        new AlertDialog.Builder(this).setTitle(getString(SessionSelfCheck.allPassed(steps)?R.string.copy_182:R.string.copy_183))
                 .setMessage(report)
-                .setNegativeButton("Close",null)
-                .setPositiveButton("Share",(d,w)->shareText(report,"Bluetooth AI Lab session self-check")).show();
+                .setNegativeButton(getString(R.string.copy_126),null)
+                .setPositiveButton(getString(R.string.copy_129),(d,w)->shareText(report,"Bluetooth AI Lab session self-check")).show();
     }
     private void dashboard(){
-        heading(getString(R.string.heading_dashboard)); note("Observe nearby Bluetooth radio traffic using this phone's hardware. No device connects unless you select it.");
-        if(adapter==null){card("NO BLUETOOTH ADAPTER","This phone reports no Bluetooth adapter, so scanning and GATT are unavailable here.",null);}
-        else if(!hasScanPermissions()){card("BLUETOOTH ACCESS NEEDED",permissionRationaleText(),null);addButton(getString(R.string.action_set_up),this::requestBtPermissions);}
-        else if(Build.VERSION.SDK_INT<31&&!locationEnabled()){card("LOCATION SERVICES ARE OFF","Android 6–11 returns BLE and Classic scan results only while Location is on. Turn it on in Android settings, then scan again.",null);addButton("OPEN LOCATION SETTINGS",this::openLocationSettings);}
+        heading(getString(R.string.heading_dashboard)); note(getString(R.string.copy_001));
+        if(adapter==null){card(getString(R.string.copy_002),getString(R.string.copy_003),null);}
+        else if(!hasScanPermissions()){card(getString(R.string.copy_004),permissionRationaleText(),null);addButton(getString(R.string.action_set_up),this::requestBtPermissions);}
+        else if(Build.VERSION.SDK_INT<31&&!locationEnabled()){card(getString(R.string.copy_005),getString(R.string.copy_006),null);addButton(getString(R.string.copy_007),this::openLocationSettings);}
         LinearLayout tiles=new LinearLayout(this); tiles.setOrientation(LinearLayout.HORIZONTAL);
-        tiles.addView(statTile(String.valueOf(bleDevices.size()),"BLE OBSERVED",()->showPage("BLE Scanner")),new LinearLayout.LayoutParams(0,-2,1));
+        tiles.addView(statTile(String.valueOf(bleDevices.size()),getString(R.string.copy_140),()->showPage("BLE Scanner")),new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout.LayoutParams gap=new LinearLayout.LayoutParams(dp(10),1); tiles.addView(new View(this),gap);
-        tiles.addView(statTile(String.valueOf(classicDevices.size()),"CLASSIC OBSERVED",()->showPage("Classic Scanner")),new LinearLayout.LayoutParams(0,-2,1));
+        tiles.addView(statTile(String.valueOf(classicDevices.size()),getString(R.string.copy_141),()->showPage("Classic Scanner")),new LinearLayout.LayoutParams(0,-2,1));
         LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(-1,-2); tlp.setMargins(0,dp(6),0,dp(6)); body.addView(tiles,tlp);
-        if(selected!=null){heading("EARBUDS / SPEAKER");playToneButton(true);soundCard();}
-        addEmphasisButton(scanning?"STOP BLE SCAN":"START BLE SCAN",()->{if(scanning)stopBle();else startBle();showPage("Dashboard");});
-        if(selected==null){heading("SOUND CHECK");note("Play the tone now to hear where Android is sending audio. Pick an earbud or speaker from a scanner for the device-specific path.");playToneButton();soundCard();}
-        addButton("INSPECT SELECTED DEVICE",()->showPage("Device Inspector"));
+        if(selected!=null){heading(getString(R.string.copy_008));playToneButton(true);soundCard();}
+        addEmphasisButton(getString(scanning?R.string.copy_143:R.string.copy_142),()->{if(scanning)stopBle();else startBle();showPage("Dashboard");});
+        if(selected==null){heading(getString(R.string.copy_009));note(getString(R.string.copy_010));playToneButton();soundCard();}
+        addButton(getString(R.string.copy_011),()->showPage("Device Inspector"));
+        if(debugPeripheralAvailable())addButton(getString(R.string.action_virtual_peripheral),this::runDebugPeripheral);
         recentSection();
-        note("Safety: passive discovery and user-authorized GATT inspection only. No jamming, bypass, spoofing, or credential attacks.");
+        note(getString(R.string.copy_012));
     }
     /** A dashboard tile: the count large, the label small, the whole tile tappable. */
     private LinearLayout statTile(String value,String label,Runnable tap){LinearLayout t=new LinearLayout(this);t.setOrientation(LinearLayout.VERTICAL);t.setPadding(dp(16),dp(16),dp(16),dp(16));t.setBackground(Ui.cardTappable(this));t.setClickable(true);t.setOnClickListener(v->tap.run());t.addView(Ui.label(this,value,Ui.ACCENT,30,.0f,true));t.addView(Ui.label(this,label,Ui.MUTED,10,.12f,true));return t;}
@@ -548,16 +549,16 @@ public class MainActivity extends Activity {
     }
     private SharedPreferences getPreferences(){return getSharedPreferences(PREFS,MODE_PRIVATE);}
     private void markPermissionsAsked(){askedPermissions=true;getPreferences().edit().putBoolean(KEY_PERMISSIONS_ASKED,true).apply();}
-    private String permissionRationaleText(){return Build.VERSION.SDK_INT>=31?"Android needs the Nearby devices permissions (BLUETOOTH_SCAN and BLUETOOTH_CONNECT) before this app can scan for real BLE and Classic devices, show their names and addresses, or connect to a device you select.":"Android 6–11 returns BLE and Classic scan results only to apps with foreground location access, so ACCESS_FINE_LOCATION is required for scanning on this device. This app never requests location on Android 12 or newer.";}
-    private void showPermissionBlocked(){log("Bluetooth permission is blocked; waiting for the user to allow it in Android settings.");new AlertDialog.Builder(this).setTitle("Bluetooth permission blocked").setMessage(permissionRationaleText()+"\n\nAndroid will not show the permission prompt again until you allow it in Settings. Open this app's settings, choose Permissions, and allow the Bluetooth permission.").setNegativeButton("Not now",null).setPositiveButton("Open app settings",(d,w)->openAppSettings()).show();}
+    private String permissionRationaleText(){return getString(Build.VERSION.SDK_INT>=31?R.string.copy_110:R.string.copy_111);}
+    private void showPermissionBlocked(){log("Bluetooth permission is blocked; waiting for the user to allow it in Android settings.");new AlertDialog.Builder(this).setTitle(getString(R.string.copy_112)).setMessage(permissionRationaleText()+"\n\n"+getString(R.string.copy_113)).setNegativeButton(getString(R.string.copy_114),null).setPositiveButton(getString(R.string.copy_115),(d,w)->openAppSettings()).show();}
     private void openAppSettings(){try{startActivity(new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:"+getPackageName())));}catch(Exception e){toast("Android settings could not be opened.");log("Could not open app settings: "+e.getMessage());}}
     private String permissionName(String p){if(Manifest.permission.BLUETOOTH_SCAN.equals(p))return "BLUETOOTH_SCAN";if(Manifest.permission.BLUETOOTH_CONNECT.equals(p))return "BLUETOOTH_CONNECT";if(Manifest.permission.ACCESS_FINE_LOCATION.equals(p))return "ACCESS_FINE_LOCATION";return "ACCESS_COARSE_LOCATION";}
-    private String permissionScope(String p){if(Manifest.permission.BLUETOOTH_SCAN.equals(p))return "Nearby devices · scan";if(Manifest.permission.BLUETOOTH_CONNECT.equals(p))return "Nearby devices · connect";return "Location · Android 6–11";}
-    private String permissionState(String p){if(has(p))return "granted";if(deniedPermanently(p))return "blocked in settings";return "not granted";}
+    private String permissionScope(String p){if(Manifest.permission.BLUETOOTH_SCAN.equals(p))return getString(R.string.copy_104);if(Manifest.permission.BLUETOOTH_CONNECT.equals(p))return getString(R.string.copy_105);return getString(R.string.copy_106);}
+    private String permissionState(String p){if(has(p))return getString(R.string.copy_107);if(deniedPermanently(p))return getString(R.string.copy_108);return getString(R.string.copy_109);}
     /** One row per permission with a coloured state, so a blocked grant is visible at a glance. */
     private void permissionCard(){
         LinearLayout c=cardShell();
-        c.addView(Ui.label(this,"PERMISSION STATUS",Ui.TEXT,12,.09f,true));
+        c.addView(Ui.label(this,getString(R.string.copy_103),Ui.TEXT,12,.09f,true));
         for(String p:requiredPermissions()){
             // Name, scope and state stack: at a large font the state chip would otherwise squeeze
             // the permission name until it broke mid-word.
@@ -573,10 +574,10 @@ public class MainActivity extends Activity {
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,dp(5),0,dp(5)); body.addView(c,lp);
     }
     private boolean ready(){if(adapter==null){toast("This device has no Bluetooth adapter.");return false;}if(!hasScanPermissions()){requestBtPermissions();return false;}if(Build.VERSION.SDK_INT>=31&&checkSelfPermission(Manifest.permission.BLUETOOTH_CONNECT)!=PackageManager.PERMISSION_GRANTED){requestBtPermissions();return false;}boolean enabled;try{enabled=adapter.isEnabled();}catch(SecurityException e){requestBtPermissions();return false;}if(!enabled){try{startActivityForResult(new Intent(BluetoothAdapter.ACTION_REQUEST_ENABLE),REQ_ENABLE);}catch(Exception e){toast("Bluetooth could not be enabled here; use Android settings.");}return false;}return true;}
-    private void bleScreen(){heading(getString(R.string.heading_scanner));note("Live LE advertisements from BluetoothLeScanner, strongest first. Names and service UUIDs may be absent from an advertisement; Android may mask addresses on some versions. Long-press a card to copy or pin it.");
-        addEmphasisButton(scanning?"STOP SCAN":"START / RESTART SCAN",()->{if(scanning)stopBle();else startBle();showPage("BLE Scanner");});
-        addButton("CLEAR SESSION RESULTS",()->{bleDevices.clear();showPage("BLE Scanner");});
-        EditText search=edit("Search name or address…");
+    private void bleScreen(){heading(getString(R.string.heading_scanner));note(getString(R.string.copy_015));
+        addEmphasisButton(getString(scanning?R.string.copy_144:R.string.copy_145),()->{if(scanning)stopBle();else startBle();showPage("BLE Scanner");});
+        addButton(getString(R.string.copy_016),()->{bleDevices.clear();showPage("BLE Scanner");});
+        EditText search=edit(getString(R.string.copy_017));
         search.setText(bleQuery);
         search.addTextChangedListener(new TextWatcher(){
             @Override public void beforeTextChanged(CharSequence text,int start,int count,int after){}
@@ -585,7 +586,7 @@ public class MainActivity extends Activity {
         });
         body.addView(search);
         LinearLayout sorts=new LinearLayout(this); sorts.setOrientation(LinearLayout.HORIZONTAL);
-        String[] sortLabels={"SIGNAL","NAME","SEEN"};
+        String[] sortLabels={getString(R.string.copy_148),getString(R.string.copy_149),getString(R.string.copy_150)};
         ScanFilter.Sort[] sortValues={ScanFilter.Sort.SIGNAL,ScanFilter.Sort.NAME,ScanFilter.Sort.SEEN};
         for(int i=0;i<sortValues.length;i++){
             final ScanFilter.Sort chosen=sortValues[i];
@@ -596,16 +597,16 @@ public class MainActivity extends Activity {
             lp.setMargins(dp(2),dp(3),dp(2),dp(3)); sorts.addView(sort,lp);
         }
         body.addView(sorts);
-        addButton("HIDE UNNAMED: "+(hideUnnamed?"ON":"OFF"),()->{hideUnnamed=!hideUnnamed;showPage("BLE Scanner");});
+        addButton(getString(hideUnnamed?R.string.copy_018:R.string.copy_019),()->{hideUnnamed=!hideUnnamed;showPage("BLE Scanner");});
         bleCount=noteInto(body,""); bleListHost=new LinearLayout(this); bleListHost.setOrientation(LinearLayout.VERTICAL); body.addView(bleListHost);
         renderBleList();
     }
     private String sortLabel(){
-        if(bleSort==ScanFilter.Sort.NAME)return "name order";
-        if(bleSort==ScanFilter.Sort.SEEN)return "newest first";
-        return "strongest first";
+        if(bleSort==ScanFilter.Sort.NAME)return getString(R.string.copy_171);
+        if(bleSort==ScanFilter.Sort.SEEN)return getString(R.string.copy_172);
+        return getString(R.string.copy_170);
     }
-    private void renderBleList(){if(bleListHost==null)return;bleListHost.removeAllViews();int total=bleDevices.size();List<DeviceRow> rows=new ArrayList<>();for(DeviceRow d:bleDevices.values())if(ScanFilter.matches(d.name,d.address,bleQuery,hideUnnamed))rows.add(d);java.util.Collections.sort(rows,(a,b)->ScanFilter.compare(pinned.contains(a.address),a.rssi,a.seen,a.name,pinned.contains(b.address),b.rssi,b.seen,b.name,bleSort));if(bleCount!=null)bleCount.setText(total==0?"":(rows.size()==total?total+" observed · "+sortLabel()+" · long-press to pin":rows.size()+" of "+total+" shown · "+sortLabel()));if(rows.isEmpty()){emptyCardInto(bleListHost,total==0?"NOTHING OBSERVED YET":"NO MATCH",total==0?"Start a scan and keep this screen open. A device that is not advertising cannot appear, and Android may hide names or addresses. Results arrive as they are broadcast.":"Change the search or filters; "+total+" device(s) are in this session.");return;}for(DeviceRow d:rows)deviceCardInto(bleListHost,d,false,true);}
+    private void renderBleList(){if(bleListHost==null)return;bleListHost.removeAllViews();int total=bleDevices.size();List<DeviceRow> rows=new ArrayList<>();for(DeviceRow d:bleDevices.values())if(ScanFilter.matches(d.name,d.address,bleQuery,hideUnnamed))rows.add(d);java.util.Collections.sort(rows,(a,b)->ScanFilter.compare(pinned.contains(a.address),a.rssi,a.seen,a.name,pinned.contains(b.address),b.rssi,b.seen,b.name,bleSort));if(bleCount!=null)bleCount.setText(total==0?"":(rows.size()==total?getString(R.string.copy_168,total,sortLabel()):getString(R.string.copy_169,rows.size(),total,sortLabel())));if(rows.isEmpty()){emptyCardInto(bleListHost,getString(total==0?R.string.copy_020:R.string.copy_021),getString(total==0?R.string.copy_022:R.string.copy_023,total));return;}for(DeviceRow d:rows)deviceCardInto(bleListHost,d,false,true);}
     private void requestRefresh(){if(refreshPending)return;refreshPending=true;handler.postDelayed(refreshRunnable,250);}
     private void startBle(){if(!ready())return;try{if(bleScanner==null)bleScanner=adapter.getBluetoothLeScanner();if(bleScanner==null){toast("BLE scanner unavailable.");return;} bleScanner.startScan(bleCallback);scanning=true;log("BLE scan started.");showPage(page);}catch(SecurityException e){requestBtPermissions();log("BLE scan permission denied.");}catch(Exception e){toast("Scan could not start: "+e.getMessage());log("BLE scan error: "+e.getMessage());}}
     private void stopBle(){boolean was=scanning;try{if(bleScanner!=null&&scanning)bleScanner.stopScan(bleCallback);}catch(SecurityException ignored){}scanning=false;if(was)log("BLE scan stopped.");}
@@ -648,36 +649,37 @@ public class MainActivity extends Activity {
     /** One result card; {@code toneAction} adds the audio test right where an earbud was found. */
     private void deviceCardInto(LinearLayout host,DeviceRow d,boolean classic,boolean toneAction){
         LinearLayout c=cardShell(); final String details=deviceDetails(d,classic);
-        c.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(d.name).setItems(new String[]{"Copy details",pinned.contains(d.address)?"Unpin device":"Pin device"},(dialog,which)->{if(which==0)copyToClipboard(d.name+"\n"+details);else{togglePin(d.address);toast(pinned.contains(d.address)?"Pinned to the top.":"Unpinned.");showPage(page);}}).show();return true;});
+        c.setOnLongClickListener(v->{new AlertDialog.Builder(this).setTitle(d.name).setItems(new String[]{getString(R.string.copy_024),getString(pinned.contains(d.address)?R.string.copy_026:R.string.copy_025)},(dialog,which)->{if(which==0)copyToClipboard(d.name+"\n"+details);else{togglePin(d.address);toast(pinned.contains(d.address)?"Pinned to the top.":"Unpinned.");showPage(page);}}).show();return true;});
         LinearLayout head=new LinearLayout(this); head.setOrientation(LinearLayout.HORIZONTAL); head.setGravity(Gravity.CENTER_VERTICAL);
         head.addView(Ui.label(this,(pinned.contains(d.address)?"★ ":"")+d.name,Ui.TEXT,13,.02f,true),new LinearLayout.LayoutParams(0,-2,1));
         int tone=d.rssi==0?Ui.MUTED:d.rssi>=-60?Ui.OK:d.rssi>=-80?Ui.ACCENT:Ui.MAGENTA;
-        TextView signal=Ui.label(this,d.rssi==0?"NOT MEASURED":signalLabel(d.rssi)+" · "+d.rssi+" dBm",tone,10.5f,.08f,true);
+        TextView signal=Ui.label(this,d.rssi==0?getString(R.string.copy_157):signalLabel(d.rssi)+" · "+d.rssi+" dBm",tone,10.5f,.08f,true);
         signal.setSingleLine(true); signal.setPadding(dp(9),dp(4),dp(9),dp(4)); signal.setBackground(Ui.chip(tone,dp(10))); head.addView(signal);
         c.addView(head);
         TextView address=Ui.label(this,d.address,MUTED,12.5f,0f,false); address.setTypeface(Ui.MONO); address.setPadding(0,dp(8),0,0); c.addView(address);
         LinearLayout meta=new LinearLayout(this); meta.setOrientation(LinearLayout.HORIZONTAL); meta.setGravity(Gravity.CENTER_VERTICAL); meta.setPadding(0,dp(10),0,0);
         int bondTone=BondState.isBonded(d.bond)?Ui.OK:Ui.MUTED;
-        TextView bond=Ui.label(this,BondState.label(d.bond),bondTone,10.5f,.08f,true); bond.setSingleLine(true); bond.setPadding(dp(8),dp(4),dp(8),dp(4)); bond.setBackground(Ui.chip(bondTone,dp(10))); meta.addView(bond);
-        TextView seen=Ui.label(this,(classic?d.source+" · ":"")+"seen "+new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(d.seen)),Ui.MUTED,10.5f,0f,false);
+        TextView bond=Ui.label(this,bondLabel(d.bond),bondTone,10.5f,.08f,true); bond.setSingleLine(true); bond.setPadding(dp(8),dp(4),dp(8),dp(4)); bond.setBackground(Ui.chip(bondTone,dp(10))); meta.addView(bond);
+        TextView seen=Ui.label(this,(classic?d.source+" · ":"")+getString(R.string.copy_158,new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(d.seen))),Ui.MUTED,10.5f,0f,false);
         LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(0,-2,1); slp.setMargins(dp(10),0,0,0); meta.addView(seen,slp);
         c.addView(meta);
         if(!d.services.isEmpty()){TextView services=Ui.label(this,d.services,MUTED,11,.0f,false); services.setTypeface(Ui.MONO); services.setPadding(0,dp(9),0,0); services.setLineSpacing(dp(2),1f); c.addView(services);}
         if(!d.adv.isEmpty()){TextView adv=Ui.label(this,d.adv,Ui.MUTED,11,.0f,false); adv.setTypeface(Ui.MONO); adv.setPadding(0,dp(8),0,0); adv.setLineSpacing(dp(3),1f); c.addView(adv);}
         if(toneAction)addToneAction(c,d);
-        c.setClickable(true); c.setBackground(Ui.cardTappable(this)); c.setContentDescription(getString(R.string.cd_device,d.name,d.address,d.rssi==0?"not measured":d.rssi+" dBm"));c.setOnClickListener(v->select(d));
+        c.setClickable(true); c.setBackground(Ui.cardTappable(this)); c.setContentDescription(getString(R.string.cd_device,d.name,d.address,d.rssi==0?getString(R.string.copy_184):d.rssi+" dBm"));c.setOnClickListener(v->select(d));
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,dp(5),0,dp(5)); host.addView(c,lp);
     }
     /** The same information as plain text, for the clipboard and for TalkBack. */
-    private String deviceDetails(DeviceRow d,boolean classic){return (d.rssi==0?"signal not reported":signalLabel(d.rssi)+" · "+d.rssi+" dBm")+"\n"+d.address+"\nBond: "+BondState.label(d.bond)+"\nServices: "+(d.services.isEmpty()?"not present in advertisement":d.services)+(d.adv.isEmpty()?"":"\nAdv: "+d.adv.replace("\n","\nAdv: "))+"\nLast seen: "+new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(d.seen))+(classic?"\n"+d.source:"");}
-    private String signalLabel(int r){return r>=-60?"STRONG":r>=-80?"MODERATE":"WEAK";}
-    private void classicScreen(){heading(getString(R.string.heading_classic));note("Android adapter discovery (not BLE advertisements). Bonded devices are listed separately from newly discovered devices. Classic discovery can take up to about 12 seconds.");
-        addEmphasisButton(classicDiscovering?"STOP DISCOVERY":"START CLASSIC DISCOVERY",()->{if(classicDiscovering){stopClassic();showPage("Classic Scanner");}else startClassic();});
-        if(adapter==null){emptyCardInto(body,"NO BLUETOOTH ADAPTER","This phone reports no Bluetooth adapter, so Classic discovery cannot run here.");return;} if(!hasScanPermissions()){emptyCardInto(body,"PERMISSION NEEDED","Android returns Classic discovery results only to an app with Nearby devices access. Allow it, then start discovery.");addButton("REQUEST BLUETOOTH PERMISSIONS",this::requestBtPermissions);return;}
-        try{heading("PAIRED DEVICES");for(BluetoothDevice d:adapter.getBondedDevices()){String nm=d.getName();DeviceRow row=new DeviceRow(d,nm==null?"(unnamed paired device)":nm,0,"PAIRED",deviceUuids(d));pairedCard(row);}}catch(SecurityException e){requestBtPermissions();}
-        heading("NEWLY DISCOVERED");if(classicDevices.isEmpty())note("No new classic devices discovered in this session.");for(DeviceRow d:new ArrayList<>(classicDevices.values()))deviceCard(d,true);
+    private String deviceDetails(DeviceRow d,boolean classic){return (d.rssi==0?getString(R.string.copy_166):signalLabel(d.rssi)+" · "+d.rssi+" dBm")+"\n"+d.address+"\n"+getString(R.string.copy_163,bondLabel(d.bond))+"\n"+getString(R.string.copy_164,d.services.isEmpty()?getString(R.string.copy_167):d.services)+(d.adv.isEmpty()?"":"\nAdv: "+d.adv.replace("\n","\nAdv: "))+"\n"+getString(R.string.copy_165,new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(d.seen)))+(classic?"\n"+d.source:"");}
+    private String signalLabel(int r){return getString(r>=-60?R.string.copy_154:r>=-80?R.string.copy_155:R.string.copy_156);}
+    private String bondLabel(int state){if(state==BondState.BONDED)return getString(R.string.copy_159);if(state==BondState.BONDING)return getString(R.string.copy_160);if(state==BondState.NONE)return getString(R.string.copy_161);return getString(R.string.copy_162);}
+    private void classicScreen(){heading(getString(R.string.heading_classic));note(getString(R.string.copy_027));
+        addEmphasisButton(getString(classicDiscovering?R.string.copy_147:R.string.copy_146),()->{if(classicDiscovering){stopClassic();showPage("Classic Scanner");}else startClassic();});
+        if(adapter==null){emptyCardInto(body,getString(R.string.copy_002),getString(R.string.copy_028));return;} if(!hasScanPermissions()){emptyCardInto(body,getString(R.string.copy_029),getString(R.string.copy_030));addButton(getString(R.string.copy_031),this::requestBtPermissions);return;}
+        try{heading(getString(R.string.copy_032));for(BluetoothDevice d:adapter.getBondedDevices()){String nm=d.getName();DeviceRow row=new DeviceRow(d,nm==null?getString(R.string.copy_215):nm,0,"PAIRED",deviceUuids(d));pairedCard(row);}}catch(SecurityException e){requestBtPermissions();}
+        heading(getString(R.string.copy_033));if(classicDevices.isEmpty())note(getString(R.string.copy_034));for(DeviceRow d:new ArrayList<>(classicDevices.values()))deviceCard(d,true);
     }
-    private final BroadcastReceiver classicReceiver=new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){String action=intent.getAction();if(BluetoothDevice.ACTION_FOUND.equals(action)){BluetoothDevice d=intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);if(d==null)return;try{String name=intent.getStringExtra(BluetoothDevice.EXTRA_NAME);if(name==null)name=d.getName();int r=Rssi.of(intent.getShortExtra(BluetoothDevice.EXTRA_RSSI,Short.MIN_VALUE));DeviceRow row=classicDevices.get(d.getAddress());if(row==null){row=new DeviceRow(d,name==null?"(unnamed device)":name,r,"NEWLY DISCOVERED","");classicDevices.put(row.address,row);log("Classic device observed: "+row.name+" · "+row.address);rememberDevice(row);}else{row.rssi=r;row.seen=System.currentTimeMillis();}requestRefresh();}catch(SecurityException e){requestBtPermissions();}}else if(BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)){boolean was=classicDiscovering;classicDiscovering=false;if(was){log("Classic discovery finished.");toast("Classic discovery finished.");if("Classic Scanner".equals(page))showPage(page);}}}};
+    private final BroadcastReceiver classicReceiver=new BroadcastReceiver(){@Override public void onReceive(Context context,Intent intent){String action=intent.getAction();if(BluetoothDevice.ACTION_FOUND.equals(action)){BluetoothDevice d=intent.getParcelableExtra(BluetoothDevice.EXTRA_DEVICE);if(d==null)return;try{String name=intent.getStringExtra(BluetoothDevice.EXTRA_NAME);if(name==null)name=d.getName();int r=Rssi.of(intent.getShortExtra(BluetoothDevice.EXTRA_RSSI,Short.MIN_VALUE));DeviceRow row=classicDevices.get(d.getAddress());if(row==null){row=new DeviceRow(d,name==null?getString(R.string.copy_215):name,r,"NEWLY DISCOVERED","");classicDevices.put(row.address,row);log("Classic device observed: "+row.name+" · "+row.address);rememberDevice(row);}else{row.rssi=r;row.seen=System.currentTimeMillis();}requestRefresh();}catch(SecurityException e){requestBtPermissions();}}else if(BluetoothAdapter.ACTION_DISCOVERY_FINISHED.equals(action)){boolean was=classicDiscovering;classicDiscovering=false;if(was){log("Classic discovery finished.");toast("Classic discovery finished.");if("Classic Scanner".equals(page))showPage(page);}}}};
     private void startClassic(){if(!ready())return;try{ensureBondReceiver();if(!classicReceiverRegistered){IntentFilter f=new IntentFilter();f.addAction(BluetoothDevice.ACTION_FOUND);f.addAction(BluetoothAdapter.ACTION_DISCOVERY_FINISHED);if(Build.VERSION.SDK_INT>=33)registerReceiver(classicReceiver,f,Context.RECEIVER_EXPORTED);else registerReceiver(classicReceiver,f);classicReceiverRegistered=true;}if(adapter.isDiscovering())adapter.cancelDiscovery();boolean started=adapter.startDiscovery();classicDiscovering=started;log(started?"Classic discovery started.":"Classic discovery did not start.");toast(started?"Classic discovery started.":"Discovery did not start.");showPage("Classic Scanner");}catch(SecurityException e){requestBtPermissions();}catch(Exception e){toast("Classic discovery error: "+e.getMessage());}}
     /**
      * Bond transitions come from the system Bluetooth app, so the receiver is EXPORTED like the
@@ -702,28 +704,28 @@ public class MainActivity extends Activity {
     /** Asks the system to bond the selected device; the bond receiver reopens the link when it completes. */
     private void bondSelected(){if(selected==null)return;if(!ready())return;try{ensureBondReceiver();boolean started=selected.device.createBond();if(started)bondRetry.request(selected.address);else bondRetry.clear();log(started?"Bonding requested for "+selected.address+".":"Bond request refused for "+selected.address+".");toast(started?"Bonding… confirm the pairing prompt.":"Bond request was refused.");showPage("Device Inspector");}catch(SecurityException e){requestBtPermissions();}}
     private void stopClassic(){boolean discovering=false;try{if(adapter!=null&&has(Manifest.permission.BLUETOOTH_CONNECT)){discovering=adapter.isDiscovering();if(discovering)adapter.cancelDiscovery();}}catch(SecurityException ignored){}classicDiscovering=false;if(discovering)toast("Discovery cancelled.");}
-    private void inspector(){heading(getString(R.string.heading_inspector));if(selected==null){note("Select an observed or paired device from a scanner first. The app never connects automatically.");card("HOW TO START","1 · Scan for BLE or Classic devices.\n2 · Tap a result to select it.\n3 · Play the test tone if it is an earbud or speaker.",null);addEmphasisButton("GO TO BLE SCANNER",()->showPage("BLE Scanner"));addButton("GO TO CLASSIC SCANNER",()->showPage("Classic Scanner"));return;}
+    private void inspector(){heading(getString(R.string.heading_inspector));if(selected==null){note(getString(R.string.copy_035));card(getString(R.string.copy_036),getString(R.string.copy_037),null);addEmphasisButton(getString(R.string.copy_038),()->showPage("BLE Scanner"));addButton(getString(R.string.copy_039),()->showPage("Classic Scanner"));return;}
         deviceCardInto(body,selected,!"BLE".equals(selected.source),false);
         int linkTone=linkUp()?Ui.OK:gatt!=null?Ui.ACCENT:Ui.MUTED;
         TextView conn=Ui.label(this,session.status().toUpperCase(Locale.US),linkTone,10,.08f,true);conn.setSingleLine(true);conn.setPadding(dp(12),dp(7),dp(12),dp(7));conn.setBackground(Ui.chip(linkTone,dp(20)));
         LinearLayout.LayoutParams connLp=new LinearLayout.LayoutParams(-2,-2);connLp.setMargins(0,dp(8),0,dp(8));body.addView(conn,connLp);
-        if(gatt!=null)addButton("REFRESH GATT CACHE",()->refreshGattCache("requested by the user",false));
-        if(gatt!=null){card("LINK QUALITY",linkQuality.describe(),null);addButton(getString(R.string.action_sample_rssi),this::sampleRssi);}
-        if(gatt!=null)note("ATT MTU: "+session.mtu()+" bytes · "+session.payloadLimit()+" payload bytes per operation. GATT operations run one at a time with a "+(GATT_TIMEOUT_MS/1000)+" s timeout; a connection attempt that never answers is abandoned after "+(CONNECT_TIMEOUT_MS/1000)+" s and retried up to "+GattSession.MAX_RECONNECT_ATTEMPTS+" times.");
+        if(gatt!=null)addButton(getString(R.string.copy_040),()->refreshGattCache("requested by the user",false));
+        if(gatt!=null){card(getString(R.string.copy_041),linkQuality.describe(this),null);addButton(getString(R.string.action_sample_rssi),this::sampleRssi);}
+        if(gatt!=null)note(getString(R.string.copy_053,session.mtu(),session.payloadLimit(),GATT_TIMEOUT_MS/1000,CONNECT_TIMEOUT_MS/1000,GattSession.MAX_RECONNECT_ATTEMPTS));
         playToneButton(true);
         soundCard();
-        if(!BondState.isBonded(selected.bond))addButton("BOND DEVICE",this::bondSelected);
-        if("BLE".equals(selected.source))addButton("HACK DEVICE",this::hackSelected);
-        if(!hackReport.isEmpty()){card("HACK RESULTS",hackReport.summary(),null);note("A HACK run maps services and reads values only; it does not route audio. For sound, use PLAY TEST TONE.");}
-        addButton("BUILD DEVICE PANEL",()->showPage("Device Panel"));
+        if(!BondState.isBonded(selected.bond))addButton(getString(R.string.copy_042),this::bondSelected);
+        if("BLE".equals(selected.source))addButton(getString(R.string.copy_043),this::hackSelected);
+        if(!hackReport.isEmpty()){card(getString(R.string.copy_044),hackReport.summary(this),null);note(getString(R.string.copy_045));}
+        addButton(getString(R.string.copy_046),()->showPage("Device Panel"));
         if("BLE".equals(selected.source))addButton(gatt==null?"CONNECT AND DISCOVER GATT":"DISCONNECT",()->{if(gatt==null)connectSelected();else disconnectGatt();});
-        if(gatt!=null)addButton("READ DEVICE INFO",this::deviceInfo);
+        if(gatt!=null)addButton(getString(R.string.copy_049),this::deviceInfo);
         DeviceRow infoTarget=gatt!=null&&connectTarget!=null?connectTarget:selected;
-        if(!infoValues.isEmpty())card("DEVICE FINGERPRINT",DeviceInfo.card(infoTarget.name,infoTarget.address,infoValues),null);else note("This selection came from Classic discovery or the bonded-device list. GATT connection is offered only for devices observed in the BLE scanner.");
-        if(gatt!=null&&connectTarget!=null&&selected!=null&&!selected.address.equals(connectTarget.address))note("GATT is connected to "+connectTarget.name+" · "+connectTarget.address+"; the services below belong to that device, not to the new selection.");
+        if(!infoValues.isEmpty())card(getString(R.string.copy_050),DeviceInfo.card(infoTarget.name,infoTarget.address,infoValues),null);else note(getString(R.string.copy_051));
+        if(gatt!=null&&connectTarget!=null&&selected!=null&&!selected.address.equals(connectTarget.address))note(getString(R.string.copy_054,connectTarget.name,connectTarget.address));
         if(gatt!=null&&gatt.getServices()!=null){for(BluetoothGattService s:gatt.getServices()){heading(GattNames.serviceHeading(s.getUuid().toString()));for(BluetoothGattCharacteristic c:s.getCharacteristics())characteristicCard(s,c);}}
         notificationSection();
-        if(gatt==null)note("GATT services appear only after a user-initiated connection to a connectable BLE peripheral. Classic profiles are not GATT.");
+        if(gatt==null)note(getString(R.string.copy_052));
     }
     /** True when the selected device's class or advertised profile says it can make sound. */
     private boolean audioLike(DeviceRow d){return d!=null&&AudioTarget.looksLikeAudio(majorOf(d),classOf(d),d.services);}
@@ -732,22 +734,22 @@ public class MainActivity extends Activity {
     private String audioLabel(DeviceRow d){return AudioTarget.label(majorOf(d),classOf(d));}
     private void playToneButton(){playToneButton(false);}
     private void playToneButton(boolean emphasize){
-        String label=audioLike(selected)?"PLAY TEST TONE · "+audioLabel(selected).toUpperCase(Locale.US):"PLAY TEST TONE";
+        String label=audioLike(selected)?getString(R.string.copy_177,audioLabel(selected).toUpperCase(Locale.US)):getString(R.string.copy_058);
         if(emphasize)addEmphasisButton(label,this::playTone);else addButton(label,this::playTone);
-        note(selected==null?"Plays through the route Android is using right now, then reports the output it actually reached. GATT carries no audio, so a link alone never makes sound.":"Tries this device's A2DP media route first, then its call-audio (SCO) route, and reports which one Android actually routed to. GATT carries no audio, so Android must already have the device as a Bluetooth audio route.");
+        note(selected==null?getString(R.string.copy_055):getString(R.string.copy_056));
     }
     /** Plays the jingle and reports which media route Android actually used. */
     /** The audio routes Android offers right now, with the fix when there are none. */
     private void soundCard(){
         LinearLayout c=cardShell();
-        c.addView(Ui.label(this,"AUDIO ROUTES",Ui.TEXT,12,.09f,true));
+        c.addView(Ui.label(this,getString(R.string.copy_057),Ui.TEXT,12,.09f,true));
         soundDetails=Ui.label(this,"",MUTED,12.5f,0f,false);
-        soundDetails.setText(AudioRoute.summary(audioOut.outputs()));
+        soundDetails.setText(AudioRoute.summary(this,audioOut.outputs()));
         soundDetails.setLineSpacing(dp(3),1f); soundDetails.setPadding(0,dp(7),0,0);
         c.addView(soundDetails);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,dp(5),0,dp(5)); body.addView(c,lp);
     }
-    private void refreshSoundCard(){if(soundDetails!=null)soundDetails.setText(AudioRoute.summary(audioOut.outputs()));}
+    private void refreshSoundCard(){if(soundDetails!=null)soundDetails.setText(AudioRoute.summary(this,audioOut.outputs()));}
     private void playTone(){playTone(selected);}
     /** The same tone path for the selected device and for an audio-class card in a scan list. */
     private void playTone(DeviceRow row){BluetoothDevice device=row==null?null:row.device;toast("Test tone…");audioOut.play(device,route->runOnUiThread(()->{lastToneRoute=route;log("Test tone → "+route+".");toast("Test tone → "+route);refreshSoundCard();}));}
@@ -769,21 +771,21 @@ public class MainActivity extends Activity {
     private void disconnectGatt(){bondRetry.clear();cacheRefreshes=0;linkQuality.clear();hackArmed=false;hackRunActive=false;session.disconnect("disconnected by user");try{if(gatt!=null){gatt.disconnect();gatt.close();gatt=null;}}catch(SecurityException ignored){}transport.setGatt(null);log("User disconnected GATT.");showPage("Device Inspector");}
     private void closeGatt(BluetoothGatt g){try{if(g!=null){g.disconnect();g.close();}}catch(SecurityException ignored){}if(gatt==g){gatt=null;transport.setGatt(null);}}
     private String properties(BluetoothGattCharacteristic c){int p=c.getProperties();List<String>x=new ArrayList<>();if((p&BluetoothGattCharacteristic.PROPERTY_READ)!=0)x.add("READ");if((p&BluetoothGattCharacteristic.PROPERTY_WRITE)!=0)x.add("WRITE");if((p&BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0)x.add("WRITE_NO_RESPONSE");if((p&BluetoothGattCharacteristic.PROPERTY_NOTIFY)!=0)x.add("NOTIFY");if((p&BluetoothGattCharacteristic.PROPERTY_INDICATE)!=0)x.add("INDICATE");return x.isEmpty()?"No common properties":join(x," · ");}
-    private void characteristicCard(BluetoothGattService s,BluetoothGattCharacteristic c){String name=GattNames.characteristicName(c.getUuid().toString());card(name!=null?name:"CHARACTERISTIC",(name!=null?GattNames.shortForm(c.getUuid().toString())+" · ":"")+c.getUuid()+"\n"+properties(c)+"\nDescriptors: "+c.getDescriptors().size(),null);int p=c.getProperties();if((p&BluetoothGattCharacteristic.PROPERTY_READ)!=0)addButton("READ "+titleOf(c),()->readChar(c));if((p&(BluetoothGattCharacteristic.PROPERTY_WRITE|BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE))!=0)addButton("WRITE VALUE… "+titleOf(c),()->promptWrite(c));if((p&(BluetoothGattCharacteristic.PROPERTY_NOTIFY|BluetoothGattCharacteristic.PROPERTY_INDICATE))!=0)addButton(toggleLabel(c),()->toggleNotify(c));for(BluetoothGattDescriptor d:c.getDescriptors()){String descriptorLabel=GattNames.descriptorLabel(d.getUuid().toString());String read=descriptorReadings.get(c.getUuid().toString()+"|"+d.getUuid().toString());note("Descriptor: "+descriptorLabel+(read==null?"":"\n"+read));addButton("READ DESCRIPTOR "+GattNames.shortForm(d.getUuid().toString()),()->session.readDescriptor(c.getUuid().toString(),d.getUuid().toString()));}}
+    private void characteristicCard(BluetoothGattService s,BluetoothGattCharacteristic c){String name=GattNames.characteristicName(c.getUuid().toString());card(name!=null?name:getString(R.string.copy_202),(name!=null?GattNames.shortForm(c.getUuid().toString())+" · ":"")+c.getUuid()+"\n"+properties(c)+"\n"+getString(R.string.copy_203,c.getDescriptors().size()),null);int p=c.getProperties();if((p&BluetoothGattCharacteristic.PROPERTY_READ)!=0)addButton(getString(R.string.copy_173,titleOf(c)),()->readChar(c));if((p&(BluetoothGattCharacteristic.PROPERTY_WRITE|BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE))!=0)addButton(getString(R.string.copy_174,titleOf(c)),()->promptWrite(c));if((p&(BluetoothGattCharacteristic.PROPERTY_NOTIFY|BluetoothGattCharacteristic.PROPERTY_INDICATE))!=0)addButton(toggleLabel(c),()->toggleNotify(c));for(BluetoothGattDescriptor d:c.getDescriptors()){String descriptorLabel=GattNames.descriptorLabel(d.getUuid().toString());String read=descriptorReadings.get(c.getUuid().toString()+"|"+d.getUuid().toString());note(getString(R.string.copy_176,descriptorLabel,read==null?"":"\n"+read));addButton(getString(R.string.copy_175,GattNames.shortForm(d.getUuid().toString())),()->session.readDescriptor(c.getUuid().toString(),d.getUuid().toString()));}}
     private String shortUuid(UUID u){return GattNames.shortForm(u.toString());}
     /** The standard characteristic name when there is one, otherwise its short hex. */
     private String titleOf(BluetoothGattCharacteristic c){String name=GattNames.characteristicName(c.getUuid().toString());return name!=null?name:GattNames.shortForm(c.getUuid().toString());}
     private void readChar(BluetoothGattCharacteristic c){session.readCharacteristic(c.getUuid().toString());}
-    private void promptWrite(BluetoothGattCharacteristic c){EditText input=new EditText(this);input.setHint("Hex bytes, e.g. 01 00   (or UTF-8:hello)");new AlertDialog.Builder(this).setTitle("Configure characteristic value").setMessage(describe(c)+"\nProperties: "+properties(c)).setView(input).setNegativeButton("Cancel",null).setPositiveButton("Review write",(d,w)->{byte[] val=parseValue(input.getText().toString());if(val==null){toast("Enter valid hex bytes or UTF-8:text");return;}new AlertDialog.Builder(this).setTitle("Confirm hardware write").setMessage("Send "+hex(val)+" to "+describe(c)+"? Only proceed for hardware you own or are authorized to test.").setNegativeButton("Cancel",null).setPositiveButton("Send",(x,y)->writeValue(c,val)).show();}).show();}
+    private void promptWrite(BluetoothGattCharacteristic c){EditText input=new EditText(this);input.setHint(getString(R.string.copy_117));new AlertDialog.Builder(this).setTitle(getString(R.string.copy_116)).setMessage(describe(c)+"\n"+getString(R.string.copy_200,properties(c))).setView(input).setNegativeButton(getString(R.string.copy_118),null).setPositiveButton(getString(R.string.copy_119),(d,w)->{byte[] val=parseValue(input.getText().toString());if(val==null){toast("Enter valid hex bytes or UTF-8:text");return;}new AlertDialog.Builder(this).setTitle(getString(R.string.copy_120)).setMessage(getString(R.string.copy_121,hex(val),describe(c))).setNegativeButton(getString(R.string.copy_118),null).setPositiveButton(getString(R.string.copy_122),(x,y)->writeValue(c,val)).show();}).show();}
     /** The name when the characteristic has one, with its short and full UUID beside it for the dialog. */
     private String describe(BluetoothGattCharacteristic c){String name=GattNames.characteristicName(c.getUuid().toString());return name!=null?name+" · "+GattNames.shortForm(c.getUuid().toString())+"\n"+c.getUuid():c.getUuid().toString();}
     private byte[] parseValue(String raw){String s=raw.trim();if(s.startsWith("UTF-8:"))return s.substring(6).getBytes(java.nio.charset.StandardCharsets.UTF_8);s=s.replace("0x","").replace(","," ").trim();if(s.isEmpty())return null;String[] a=s.split("\\s+");byte[] b=new byte[a.length];try{for(int i=0;i<a.length;i++){if(a[i].length()>2)return null;b[i]=(byte)Integer.parseInt(a[i],16);}return b;}catch(Exception e){return null;}}
     private void writeValue(BluetoothGattCharacteristic c,byte[] val){int p=c.getProperties();boolean withoutResponse=(p&BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0&&(p&BluetoothGattCharacteristic.PROPERTY_WRITE)==0;if(session.writeCharacteristic(c.getUuid().toString(),val,withoutResponse))log("GATT write sent to "+titleOf(c)+": "+hex(val));}
-    private String toggleLabel(BluetoothGattCharacteristic c){return (session.isSubscribed(c.getUuid().toString())?"DISABLE":"ENABLE")+" NOTIFICATIONS "+titleOf(c);}
+    private String toggleLabel(BluetoothGattCharacteristic c){return getString(R.string.copy_209,getString(session.isSubscribed(c.getUuid().toString())?R.string.copy_208:R.string.copy_207),titleOf(c));}
     private void toggleNotify(BluetoothGattCharacteristic c){String uuid=c.getUuid().toString();if(session.isSubscribed(uuid)){session.unsubscribe(uuid);return;}session.subscribe(uuid,(c.getProperties()&BluetoothGattCharacteristic.PROPERTY_NOTIFY)==0);}
-    private void notificationSection(){heading("NOTIFICATIONS");notificationSummary=noteInto(body,"");notificationStatsLine=noteInto(body,"");notificationTrend=noteInto(body,"");notificationTrend.setTypeface(Ui.MONO);latestCard();addButton("REFRESH NOTIFICATIONS",this::renderNotificationList);addButton(getString(R.string.action_stream),this::exportStream);updateTrend();notificationList=new LinearLayout(this);notificationList.setOrientation(LinearLayout.VERTICAL);body.addView(notificationList);renderNotificationList();}
+    private void notificationSection(){heading(getString(R.string.copy_060));notificationSummary=noteInto(body,"");notificationStatsLine=noteInto(body,"");notificationTrend=noteInto(body,"");notificationTrend.setTypeface(Ui.MONO);latestCard();addButton(getString(R.string.copy_059),this::renderNotificationList);addButton(getString(R.string.action_stream),this::exportStream);updateTrend();notificationList=new LinearLayout(this);notificationList.setOrientation(LinearLayout.VERTICAL);body.addView(notificationList);renderNotificationList();}
     /** Re-snapshots the history and count in place, so values received while this page was open appear without leaving it. */
-    private void renderNotificationList(){int count=notifications.size();notificationSummary.setText(count==0?getString(R.string.notification_empty):getResources().getQuantityString(R.plurals.notification_summary,count,count,NOTIFICATION_ROWS_SHOWN,NotificationLog.MAX_ENTRIES));notificationList.removeAllViews();List<NotificationLog.Entry> list=notifications.entries();if(notificationStatsLine!=null)notificationStatsLine.setText(NotificationStats.of(list).describe());for(int i=list.size()-1;i>=0&&i>=list.size()-NOTIFICATION_ROWS_SHOWN;i--){NotificationLog.Entry e=list.get(i);cardInto(notificationList,NotificationText.heading(e),NotificationText.details(e),null);}updateTrend();}
+    private void renderNotificationList(){int count=notifications.size();notificationSummary.setText(count==0?getString(R.string.notification_empty):getResources().getQuantityString(R.plurals.notification_summary,count,count,NOTIFICATION_ROWS_SHOWN,NotificationLog.MAX_ENTRIES));notificationList.removeAllViews();List<NotificationLog.Entry> list=notifications.entries();if(notificationStatsLine!=null)notificationStatsLine.setText(NotificationStats.of(list).describe(this));for(int i=list.size()-1;i>=0&&i>=list.size()-NOTIFICATION_ROWS_SHOWN;i--){NotificationLog.Entry e=list.get(i);cardInto(notificationList,NotificationText.heading(e),NotificationText.details(e),null);}updateTrend();}
     /** The only live part of the section: four fixed lines rewritten in place, so nothing below it moves. */
     private void latestCard(){LinearLayout c=cardShell();c.addView(text(getString(R.string.notification_latest),15,0xffe8f7fb,true));latestDetails=text(getString(R.string.notification_waiting),12,MUTED,false);latestDetails.setPadding(0,dp(5),0,0);latestDetails.setMinLines(4);latestDetails.setMaxLines(4);latestDetails.setEllipsize(TextUtils.TruncateAt.END);c.addView(latestDetails);LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));body.addView(c,lp);}
     private void notificationArrived(){updateTrend();if(latestDetails==null)return;NotificationLog.Entry e=notifications.latest();latestDetails.setText(Ui.mono(e==null?getString(R.string.notification_waiting):NotificationText.card(e)));}
@@ -808,17 +810,17 @@ public class MainActivity extends Activity {
      */
     private void panel(){
         heading(getString(R.string.heading_panel));
-        note("Generated from the connected device's own characteristics by local rules, not a trained model. Every button maps to one GATT operation the device reports, and a write still asks for confirmation.");
-        if(selected==null){note("Select a device in a scanner first; the panel is built from its services.");addButton("GO TO BLE SCANNER",()->showPage("BLE Scanner"));return;}
+        note(getString(R.string.copy_062));
+        if(selected==null){note(getString(R.string.copy_063));addButton(getString(R.string.copy_038),()->showPage("BLE Scanner"));return;}
         // With a link open the controls come from that link, so the header must name its device.
         DeviceRow shown=gatt!=null&&connectTarget!=null?connectTarget:selected;
-        card(shown.name,"PANEL FOR · "+shown.address+"\nBond: "+BondState.label(shown.bond)+"\nLink: "+session.status(),null);
-        if(gatt==null){addEmphasisButton("CONNECT AND DISCOVER GATT",this::connectSelected);playToneButton();}
-        else{addButton("DISCONNECT",this::disconnectGatt);playToneButton(true);}
-        if(gatt!=null)addButton("READ DEVICE INFO",this::deviceInfo);
-        if(!infoValues.isEmpty())card("DEVICE FINGERPRINT",DeviceInfo.card(shown.name,shown.address,infoValues),null);
-        if(gatt==null){note("Controls appear once the device's services are discovered.");return;}
-        if(gatt.getServices()==null||gatt.getServices().isEmpty()){note("No services reported yet. If this stays empty, use REFRESH GATT CACHE in the Inspector.");return;}
+        card(shown.name,getString(R.string.copy_178,shown.address,bondLabel(shown.bond),session.status()),null);
+        if(gatt==null){addEmphasisButton(getString(R.string.copy_047),this::connectSelected);playToneButton();}
+        else{addButton(getString(R.string.copy_048),this::disconnectGatt);playToneButton(true);}
+        if(gatt!=null)addButton(getString(R.string.copy_049),this::deviceInfo);
+        if(!infoValues.isEmpty())card(getString(R.string.copy_050),DeviceInfo.card(shown.name,shown.address,infoValues),null);
+        if(gatt==null){note(getString(R.string.copy_064));return;}
+        if(gatt.getServices()==null||gatt.getServices().isEmpty()){note(getString(R.string.copy_065));return;}
         for(BluetoothGattService s:gatt.getServices()){
             List<DevicePanel.Control> controls=new ArrayList<>();
             for(BluetoothGattCharacteristic c:s.getCharacteristics())controls.add(DevicePanel.control(c.getUuid().toString(),c.getProperties()));
@@ -833,15 +835,15 @@ public class MainActivity extends Activity {
     private void panelControl(BluetoothGattCharacteristic c,DevicePanel.Control control){
         LinearLayout shell=cardShell();
         shell.addView(text(control.title(),15,0xffe8f7fb,true));
-        TextView detail=text((control.standard()?control.label()+" · ":"")+control.subtitle()+"\n"+c.getUuid().toString(),12,MUTED,false);
+        TextView detail=text((control.standard()?control.label()+" · ":"")+panelOps(control)+"\n"+c.getUuid().toString(),12,MUTED,false);
         detail.setPadding(0,dp(4),0,0);shell.addView(detail);
         String lastValue=panelLastValues.get(control.characteristicUuid);
         TextView value=text(lastValue!=null?lastValue:getString(R.string.panel_value_pending),13,CYAN,false);value.setPadding(0,dp(6),0,0);shell.addView(value);
         panelValues.put(control.characteristicUuid,value);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));body.addView(shell,lp);
-        if(control.canRead())addButton("READ "+control.title(),()->readChar(c));
-        if(control.canWrite())addButton("WRITE "+control.title()+"…",()->promptWrite(c));
-        if(control.canSubscribe())addButton(DevicePanel.toggleLabel(control,session.isSubscribed(control.characteristicUuid)),()->toggleNotify(c));
+        if(control.canRead())addButton(getString(R.string.copy_173,control.title()),()->readChar(c));
+        if(control.canWrite())addButton(getString(R.string.copy_174,control.title()),()->promptWrite(c));
+        if(control.canSubscribe())addButton(getString(R.string.copy_209,getString(session.isSubscribed(control.characteristicUuid)?R.string.copy_208:R.string.copy_207),control.title()),()->toggleNotify(c));
     }
     /** Keeps the panel's own value line current while it is open; null means the read failed. */
     private void updatePanelValue(String characteristicUuid,byte[] value){
@@ -860,49 +862,95 @@ public class MainActivity extends Activity {
     private void deviceInfo(){if(gatt==null){toast("Connect first.");return;}if(infoRunActive){toast("Device info is already being read.");return;}if(hackRunActive){toast("A HACK run is in progress.");return;}if(gatt.getServices()==null||gatt.getServices().isEmpty()){toast("No services discovered yet.");return;}List<String> readable=new ArrayList<>();for(BluetoothGattService s:gatt.getServices())for(BluetoothGattCharacteristic c:s.getCharacteristics())if((c.getProperties()&BluetoothGattCharacteristic.PROPERTY_READ)!=0)readable.add(c.getUuid().toString());List<String> targets=DeviceInfo.readableTargets(readable);infoValues.clear();infoReads=0;infoReadTarget=0;for(String t:targets)if(session.readCharacteristic(t))infoReadTarget++;if(infoReadTarget==0){toast("This device exposes no standard identity characteristics.");log("Device info: no readable identity characteristics.");showPage(page);return;}infoRunActive=true;log("Device info: queued "+infoReadTarget+" read(s).");toast("Reading device info…");showPage(page);}
     /** Shows a descriptor value in its row and completes the session's queued read. */
     private void descriptorReadResult(BluetoothGattDescriptor d,byte[] value,int statusCode){String owner=d.getCharacteristic()==null?null:d.getCharacteristic().getUuid().toString();boolean ok=statusCode==0;if(owner!=null)session.descriptorRead(owner,d.getUuid().toString(),statusCode);String key=owner+"|"+d.getUuid().toString();String shown=ok?(value==null?"value · (no value)":"value · "+hex(value)+" ("+value.length+" B)"):"value · read failed ("+statusCode+")";descriptorReadings.put(key,shown);log("Descriptor read "+GattNames.descriptorLabel(d.getUuid().toString())+" of "+(owner==null?"?":GattNames.characteristicLabel(owner))+": "+(ok?hex(value):"failed "+statusCode));toast("Descriptor: "+GattNames.descriptorLabel(d.getUuid().toString())+(ok?" · "+hex(value):" · failed "+statusCode));if("Device Inspector".equals(page))showPage(page);}
-    private void controller(){heading(getString(R.string.heading_esp32));note("Connect to your own ESP32 using Device Inspector first. No UUIDs, payloads, or commands are assumed. Configure values only from your device's documentation.");if(selected!=null)card("CURRENT SELECTION",selected.name+" · "+selected.address+"\n"+session.status(),null);else note("No device selected.");
-        addEmphasisButton("CHOOSE / INSPECT ESP32",()->showPage("BLE Scanner"));
-        note("When connected, writable characteristics are listed with their actual observed UUIDs and properties in Device Inspector. Choose WRITE VALUE, enter bytes or UTF-8 text, review, then explicitly confirm before the write is sent.");if(gatt==null)emptyCardInto(body,"NO LINK YET","Start a BLE scan, select your ESP32, connect, then come back here to write a documented characteristic.");
-        if(gatt!=null&&gatt.getServices()!=null){heading("DOCUMENTED CHARACTERISTIC SHORTCUT");EditText su=edit("Service UUID (from device documentation)");EditText cu=edit("Writable characteristic UUID");EditText val=edit("Value: hex bytes or UTF-8:text");body.addView(su);body.addView(cu);body.addView(val);addButton("VALIDATE AND REVIEW CUSTOM WRITE",()->customWrite(su.getText().toString(),cu.getText().toString(),val.getText().toString()));}}
+    private void controller(){heading(getString(R.string.heading_esp32));note(getString(R.string.copy_066));if(selected!=null)card(getString(R.string.copy_067),selected.name+" · "+selected.address+"\n"+session.status(),null);else note(getString(R.string.copy_068));
+        addEmphasisButton(getString(R.string.copy_069),()->showPage("BLE Scanner"));
+        note(getString(R.string.copy_070));if(gatt==null)emptyCardInto(body,getString(R.string.copy_071),getString(R.string.copy_072));
+        if(gatt!=null&&gatt.getServices()!=null){heading(getString(R.string.copy_073));EditText su=edit(getString(R.string.copy_074));EditText cu=edit(getString(R.string.copy_075));EditText val=edit(getString(R.string.copy_076));body.addView(su);body.addView(cu);body.addView(val);addButton(getString(R.string.copy_077),()->customWrite(su.getText().toString(),cu.getText().toString(),val.getText().toString()));}}
     private EditText edit(String hint){EditText e=new EditText(this);e.setSingleLine(true);e.setHint(hint);e.setHintTextColor(Ui.MUTED);e.setTextColor(Ui.TEXT);e.setTextSize(13);e.setInputType(InputType.TYPE_CLASS_TEXT);e.setBackground(Ui.rounded(Ui.SURFACE,dp(12),Math.max(1,dp(1)),Ui.STROKE));e.setPadding(dp(14),dp(12),dp(14),dp(12));return e;}
-    private void customWrite(String su,String cu,String value){if(gatt==null){toast("Connect first.");return;}try{UUID sid=UUID.fromString(su.trim()),cid=UUID.fromString(cu.trim());BluetoothGattService s=gatt.getService(sid);BluetoothGattCharacteristic c=s==null?null:s.getCharacteristic(cid);if(c==null){toast("UUID not found among observed GATT services.");return;}if((c.getProperties()&(BluetoothGattCharacteristic.PROPERTY_WRITE|BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE))==0){toast("That observed characteristic is not writable.");return;}byte[] b=parseValue(value);if(b==null){toast("Value format invalid.");return;}new AlertDialog.Builder(this).setTitle("Confirm ESP32 command").setMessage("Service: "+sid+"\nCharacteristic: "+cid+"\nBytes: "+hex(b)+"\n\nSend to your authorized hardware?").setNegativeButton("Cancel",null).setPositiveButton("Send",(d,w)->writeValue(c,b)).show();}catch(Exception e){toast("Enter valid documented UUIDs and a value.");}}
-    private void assistant(){heading(getString(R.string.heading_assistant));note("Offline, rule-based explanations; no cloud, account, or API key. Responses separate observed data from general interpretation. This is not a machine-learning model.");EditText q=edit("Ask about device, UUID, ESP32, or Bluetooth security…");q.setSingleLine(false);q.setMinLines(2);body.addView(q);addButton("ANALYZE LOCALLY",()->answer(q.getText().toString()));
-        heading("OFFLINE SIGNAL REFERENCE");
-        note("Search the curated Bluetooth SIG tables by name or short UUID. The same names the app uses for services, characteristics and descriptors; nothing is sent anywhere.");
-        EditText ref=edit("Battery, heart rate, 2a19, 2902…"); body.addView(ref);
-        addButton(getString(R.string.action_reference),()->showReference(ref.getText().toString()));if(selected!=null){heading("TARGET BRIEF");note(TargetBrief.acquired(selected.name,selected.address,selected.source,selected.rssi));if("BLE".equals(selected.source))addButton("HACK DEVICE",this::hackSelected);playToneButton(true);soundCard();if(!hackReport.isEmpty()){card("HACK RESULTS",hackReport.summary(),null);note("A HACK run maps services and reads values only; it does not route audio. For sound, use PLAY TEST TONE.");}addButton("BUILD DEVICE PANEL",()->showPage("Device Panel"));addButton("EXPLAIN SELECTED DEVICE",()->{q.setText(R.string.assistant_selected_query);answer(q.getText().toString());});} }
+    private void customWrite(String su,String cu,String value){if(gatt==null){toast("Connect first.");return;}try{UUID sid=UUID.fromString(su.trim()),cid=UUID.fromString(cu.trim());BluetoothGattService s=gatt.getService(sid);BluetoothGattCharacteristic c=s==null?null:s.getCharacteristic(cid);if(c==null){toast("UUID not found among observed GATT services.");return;}if((c.getProperties()&(BluetoothGattCharacteristic.PROPERTY_WRITE|BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE))==0){toast("That observed characteristic is not writable.");return;}byte[] b=parseValue(value);if(b==null){toast("Value format invalid.");return;}new AlertDialog.Builder(this).setTitle(getString(R.string.copy_123)).setMessage(getString(R.string.copy_124,sid,cid,hex(b))).setNegativeButton(getString(R.string.copy_118),null).setPositiveButton(getString(R.string.copy_122),(d,w)->writeValue(c,b)).show();}catch(Exception e){toast("Enter valid documented UUIDs and a value.");}}
+    /** The target brief in the current language; the engine copy stays for the log. */
+    private String targetBrief(DeviceRow d){
+        String name=d.name==null||d.name.trim().isEmpty()?getString(R.string.copy_184):d.name;
+        String signal=d.rssi==0?getString(R.string.copy_166):d.rssi+" dBm";
+        String brief=getString(R.string.copy_204,name,d.address,d.source,signal);
+        if(!"BLE".equals(d.source))return brief+"\n"+getString(R.string.copy_205,d.source);
+        return brief+"\n"+getString(R.string.copy_206);
+    }
+    /** The panel operation list in the current language. */
+    private String panelOps(DevicePanel.Control control){
+        java.util.List<String> parts=new java.util.ArrayList<>();
+        if(control.canRead())parts.add(getString(R.string.copy_211));
+        if(control.canWrite())parts.add(getString(R.string.copy_212));
+        if(control.canSubscribe())parts.add(getString((control.properties&DevicePanel.PROPERTY_INDICATE)!=0&&(control.properties&DevicePanel.PROPERTY_NOTIFY)==0?R.string.copy_213:R.string.copy_214));
+        if(parts.isEmpty())return getString(R.string.copy_210);
+        return join(parts," · ");
+    }
+    private void assistant(){heading(getString(R.string.heading_assistant));note(getString(R.string.copy_078));EditText q=edit(getString(R.string.copy_079));q.setSingleLine(false);q.setMinLines(2);body.addView(q);addButton(getString(R.string.copy_080),()->answer(q.getText().toString()));
+        heading(getString(R.string.copy_081));
+        note(getString(R.string.copy_082));
+        EditText ref=edit(getString(R.string.copy_083)); body.addView(ref);
+        addButton(getString(R.string.action_reference),()->showReference(ref.getText().toString()));if(selected!=null){heading(getString(R.string.copy_084));note(targetBrief(selected));if("BLE".equals(selected.source))addButton(getString(R.string.copy_043),this::hackSelected);playToneButton(true);soundCard();if(!hackReport.isEmpty()){card(getString(R.string.copy_044),hackReport.summary(this),null);note(getString(R.string.copy_045));}addButton(getString(R.string.copy_046),()->showPage("Device Panel"));addButton(getString(R.string.copy_085),()->{q.setText(R.string.assistant_selected_query);answer(q.getText().toString());});} }
     private void showReference(String query){
         List<GattNames.Entry> results=GattNames.search(query,12);
         StringBuilder out=new StringBuilder();
         if(results.isEmpty())out.append("No curated entry matches \"").append(query==null?"":query.trim()).append("\".\n\nVendor UUIDs keep their hex; consult the manufacturer's documentation for those.");
         else for(GattNames.Entry entry:results)out.append(entry.describe()).append('\n');
         log("SIG reference search: "+results.size()+" match(es).");
-        new AlertDialog.Builder(this).setTitle("Bluetooth SIG reference").setMessage(out.toString())
-                .setNegativeButton("Close",null)
-                .setPositiveButton("Copy",(d,w)->copyToClipboard(out.toString())).show();
+        new AlertDialog.Builder(this).setTitle(getString(R.string.copy_125)).setMessage(out.toString())
+                .setNegativeButton(getString(R.string.copy_126),null)
+                .setPositiveButton(getString(R.string.copy_127),(d,w)->copyToClipboard(out.toString())).show();
     }
-    private void answer(String query){StringBuilder out=new StringBuilder();out.append("OBSERVED FACTS\n");if(selected==null)out.append("No device is selected. No device-specific facts are available.\n");else{out.append("Selected: ").append(selected.name).append(" (source ").append(selected.source).append("). Address: ").append(selected.address).append(". RSSI: ").append(selected.rssi==0?"not reported":selected.rssi+" dBm").append(". Advertised services: ").append(selected.services.isEmpty()?"none reported":selected.services).append(".\n");if(gatt!=null&&gatt.getServices()!=null){out.append("GATT services discovered: ").append(gatt.getServices().size()).append(".\n");for(BluetoothGattService s:gatt.getServices()){out.append("• ").append(s.getUuid()).append(" — ");List<String> chars=new ArrayList<>();for(BluetoothGattCharacteristic c:s.getCharacteristics())chars.add(c.getUuid()+" ["+properties(c)+"]");out.append(chars.isEmpty()?"no characteristics":"characteristics: "+join(chars,"; ")).append("\n");}}else out.append("GATT connection not established; GATT services are unknown.\n");}
-        out.append("\nGENERAL INTERPRETATION\n");String lower=query.toLowerCase(Locale.US);if(lower.contains("uuid")||lower.contains("service")||lower.contains("characteristic")){out.append("A UUID identifies a service or attribute, but a UUID alone does not prove its meaning. Standard Bluetooth SIG UUIDs can be looked up in official assigned-number documentation; vendor-specific 128-bit UUID meanings require the manufacturer's/firmware documentation. Properties shown by Android are observed access capabilities, not proof of authorization or encryption.\n");}else if(lower.contains("security")||lower.contains("weak")||lower.contains("secure")){out.append("Security review: this app reports only observable properties. Check whether sensitive characteristics require authenticated encrypted pairing, whether writes are validated by firmware, whether secrets are absent from advertisements, and whether debug interfaces are disabled in production. A passive scan cannot establish that a link is secure or insecure.\n");}else if(lower.contains("esp32")||lower.contains("led")||lower.contains("sensor")||lower.contains("communicat")){out.append("For an ESP32, configure a documented GATT service and characteristic in firmware, define an explicit payload format (endianness, units, ranges), then select the device, connect, inspect its live services, and use Read or confirmed Write. The ESP32 firmware must implement the matching UUID and safely validate commands; this app does not assume a default UUID or command.\n");}else{out.append("Bluetooth Low Energy advertisements are broadcast metadata. The name, address, RSSI and advertised UUIDs above are only what Android observed. RSSI varies with distance, antenna orientation, and obstacles; missing fields are unknown, not evidence that a device lacks a feature.\n");}
-        out.append("\nINFERENCE LIMIT\nThis local helper uses simple rules and general Bluetooth knowledge. It does not identify unknown vendor devices reliably, inspect unobserved firmware, or claim a vulnerability without evidence.");card("LOCAL ANALYSIS",out.toString(),null);log("Local assistant analysis run.");}
-    private void logs(){heading(getString(R.string.heading_log));note("Session-only log; nothing is uploaded. SAVE SESSION keeps a copy in this app's private storage, so saved sessions survive leaving the app and can be re-exported later.");
-        addEmphasisButton("SAVE SESSION",this::saveSession);
-        addButton("EXPORT SESSION (CSV / JSON)",this::exportSession);
-        addButton("CLEAR LOG",()->{activityLog.clear();notifications.clear();showPage("Activity Log");});
-        heading("SAVED SESSIONS");
+    private void answer(String query){
+        StringBuilder out=new StringBuilder(getString(R.string.answer_facts)).append('\n');
+        if(selected==null)out.append(getString(R.string.answer_no_device)).append('\n');
+        else{
+            out.append(getString(R.string.answer_selected,selected.name,selected.source,selected.address,
+                    selected.rssi==0?getString(R.string.answer_not_reported):selected.rssi+" dBm",
+                    selected.services.isEmpty()?getString(R.string.answer_none_reported):selected.services)).append('\n');
+            if(gatt!=null&&gatt.getServices()!=null){
+                out.append(getString(R.string.answer_gatt_count,gatt.getServices().size())).append('\n');
+                for(BluetoothGattService service:gatt.getServices()){
+                    List<String> chars=new ArrayList<>();
+                    for(BluetoothGattCharacteristic c:service.getCharacteristics())chars.add(c.getUuid()+" ["+properties(c)+"]");
+                    out.append("• ").append(service.getUuid()).append(" — ")
+                            .append(chars.isEmpty()?getString(R.string.answer_no_chars):getString(R.string.answer_chars,join(chars,"; ")))
+                            .append('\n');
+                }
+            }else out.append(getString(R.string.answer_no_gatt)).append('\n');
+        }
+        out.append('\n').append(getString(R.string.answer_interp)).append('\n');
+        String lower=query.toLowerCase(Locale.US);
+        if(lower.contains(getString(R.string.answer_uuid_label))||lower.contains(getString(R.string.answer_service_label))||lower.contains(getString(R.string.answer_characteristic_label))){
+            out.append(getString(R.string.answer_uuid));
+        }else if(lower.contains(getString(R.string.answer_security_label))||lower.contains(getString(R.string.answer_weak_label))||lower.contains(getString(R.string.answer_secure_label))){
+            out.append(getString(R.string.answer_security));
+        }else if(lower.contains(getString(R.string.answer_esp32_label))||lower.contains(getString(R.string.answer_led_label))||lower.contains(getString(R.string.answer_sensor_label))||lower.contains(getString(R.string.answer_comms_label))){
+            out.append(getString(R.string.answer_esp32));
+        }else{
+            out.append(getString(R.string.answer_general));
+        }
+        out.append("\n\n").append(getString(R.string.answer_limit)).append('\n').append(getString(R.string.answer_limit_text));
+        card(getString(R.string.copy_152),out.toString(),null);log("Local assistant analysis run.");
+    }
+    private void logs(){heading(getString(R.string.heading_log));note(getString(R.string.copy_086));
+        addEmphasisButton(getString(R.string.copy_087),this::saveSession);
+        addButton(getString(R.string.copy_088),this::exportSession);
+        addButton(getString(R.string.copy_089),()->{activityLog.clear();notifications.clear();showPage("Activity Log");});
+        heading(getString(R.string.copy_090));
         List<SessionStore.SavedSession> saved=sessionStore.list();
-        if(saved.isEmpty())note("No saved sessions yet. SAVE SESSION stores this one.");
-        else note("Saved sessions: "+saved.size()+" of "+SessionStore.MAX_SESSIONS+" kept; the oldest is removed once a new save takes the last slot.");
-        for(SessionStore.SavedSession s:saved){card(s.id,s.summary()+"\nTap to re-export",()->reExportSaved(s.id));addButton("DELETE "+s.id,()->confirmDeleteSaved(s.id));}
-        heading("SESSION LOG");
-        List<String> entries=activityLog.entries();if(entries.isEmpty())note("The log is empty.");for(int i=entries.size()-1;i>=0;i--)logRow(entries.get(i));
+        if(saved.isEmpty())note(getString(R.string.copy_091));
+        else note(getString(R.string.copy_092,saved.size(),SessionStore.MAX_SESSIONS));
+        for(SessionStore.SavedSession s:saved){card(s.id,s.summary()+"\n"+getString(R.string.copy_201),()->reExportSaved(s.id));addButton(getString(R.string.copy_132,s.id),()->confirmDeleteSaved(s.id));}
+        heading(getString(R.string.copy_093));
+        List<String> entries=activityLog.entries();if(entries.isEmpty())note(getString(R.string.copy_094));for(int i=entries.size()-1;i>=0;i--)logRow(entries.get(i));
     }
     private void saveSession(){try{String exportedAt=SessionExport.iso(System.currentTimeMillis());String id=sessionStore.save(exportedAt,allDevices().size(),activityLog.size(),sessionJson(exportedAt),sessionCsv());log("Session saved to app storage as "+id+".");toast("Session saved.");showPage("Activity Log");}catch(Exception e){toast("Save failed: "+e.getMessage());log("Session save failed: "+e.getMessage());}}
-    private void reExportSaved(String id){new AlertDialog.Builder(this).setTitle("Re-export saved session").setMessage(id).setItems(new String[]{"Save CSV file…","Save JSON file…","Share CSV as text","Share JSON as text"},(d,which)->exportSaved(id,which)).setNegativeButton("Cancel",null).show();}
-    private void confirmDeleteSaved(String id){new AlertDialog.Builder(this).setTitle("Delete saved session").setMessage(id+" will be removed from this app's private storage. This cannot be undone.").setNegativeButton("Cancel",null).setPositiveButton("Delete",(d,w)->{if(sessionStore.delete(id)){log("Saved session removed: "+id+".");toast("Saved session deleted.");}else{log("Saved session delete failed: "+id+" (already gone, or a file could not be removed).");toast("Could not delete "+id+".");}showPage("Activity Log");}).show();}
+    private void reExportSaved(String id){new AlertDialog.Builder(this).setTitle(getString(R.string.copy_130)).setMessage(id).setItems(new String[]{getString(R.string.copy_136),getString(R.string.copy_137),getString(R.string.copy_138),getString(R.string.copy_139)},(d,which)->exportSaved(id,which)).setNegativeButton(getString(R.string.copy_118),null).show();}
+    private void confirmDeleteSaved(String id){new AlertDialog.Builder(this).setTitle(getString(R.string.copy_131)).setMessage(getString(R.string.copy_198,id)).setNegativeButton(getString(R.string.copy_118),null).setPositiveButton(getString(R.string.copy_133),(d,w)->{if(sessionStore.delete(id)){log("Saved session removed: "+id+".");toast("Saved session deleted.");}else{log("Saved session delete failed: "+id+" (already gone, or a file could not be removed).");toast("Could not delete "+id+".");}showPage("Activity Log");}).show();}
     private void exportSaved(String id,int which){try{if(which==0)createDocument(sessionStore.csv(id),"text/csv","csv",REQ_EXPORT_CSV);else if(which==1)createDocument(sessionStore.json(id),"application/json","json",REQ_EXPORT_JSON);else if(which==2)shareText(sessionStore.csv(id),"Bluetooth AI Lab session (CSV)");else shareText(sessionStore.json(id),"Bluetooth AI Lab session (JSON)");}catch(Exception e){toast("Saved session could not be read.");log("Saved session read failed: "+e.getMessage());}}
-    private void exportSession(){new AlertDialog.Builder(this).setTitle("Export current session").setItems(new String[]{"Save CSV file…","Save JSON file…","Share CSV as text","Share JSON as text"},(d,which)->{if(which==0)createDocument(sessionCsv(),"text/csv","csv",REQ_EXPORT_CSV);else if(which==1)createDocument(sessionJson(),"application/json","json",REQ_EXPORT_JSON);else if(which==2)shareText(sessionCsv(),"Bluetooth AI Lab session (CSV)");else shareText(sessionJson(),"Bluetooth AI Lab session (JSON)");}).setNegativeButton("Cancel",null).show();}
+    private void exportSession(){new AlertDialog.Builder(this).setTitle(getString(R.string.copy_134)).setItems(new String[]{getString(R.string.copy_136),getString(R.string.copy_137),getString(R.string.copy_138),getString(R.string.copy_139)},(d,which)->{if(which==0)createDocument(sessionCsv(),"text/csv","csv",REQ_EXPORT_CSV);else if(which==1)createDocument(sessionJson(),"application/json","json",REQ_EXPORT_JSON);else if(which==2)shareText(sessionCsv(),"Bluetooth AI Lab session (CSV)");else shareText(sessionJson(),"Bluetooth AI Lab session (JSON)");}).setNegativeButton(getString(R.string.copy_118),null).show();}
     private void createDocument(String content,String mime,String ext,int requestCode){pendingExport=content;Intent i=new Intent(Intent.ACTION_CREATE_DOCUMENT).addCategory(Intent.CATEGORY_OPENABLE).setType(mime).putExtra(Intent.EXTRA_TITLE,exportFileName(ext));try{startActivityForResult(i,requestCode);}catch(Exception e){pendingExport=null;toast("No file picker available.");log("Export failed: "+e.getMessage());}}
-    private void shareText(String content,String subject){Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT,subject).putExtra(Intent.EXTRA_TEXT,content);try{startActivity(Intent.createChooser(send,"Share session export"));log("Session export shared as text.");}catch(Exception e){toast("No app can receive the export.");log("Share failed: "+e.getMessage());}}
+    private void shareText(String content,String subject){Intent send=new Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_SUBJECT,subject).putExtra(Intent.EXTRA_TEXT,content);try{startActivity(Intent.createChooser(send,getString(R.string.copy_135)));log("Session export shared as text.");}catch(Exception e){toast("No app can receive the export.");log("Share failed: "+e.getMessage());}}
     private void writeExport(Uri uri){String content=pendingExport;pendingExport=null;if(content==null){toast("Nothing to export.");return;}try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IllegalStateException("no output stream");out.write(content.getBytes(StandardCharsets.UTF_8));toast("Session exported.");log("Session exported to a user-chosen file.");showPage(page);}catch(Exception e){toast("Export failed: "+e.getMessage());log("Export failed: "+e.getMessage());}}
     private String exportFileName(String ext){return "bluetoothailab-session-"+new SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+"."+ext;}
     private List<DeviceRow> allDevices(){List<DeviceRow> all=new ArrayList<>(bleDevices.values());all.addAll(classicDevices.values());return all;}
@@ -910,8 +958,19 @@ public class MainActivity extends Activity {
     private List<SessionExport.Notification> notificationRowsForCsv(){List<SessionExport.Notification> rows=new ArrayList<>();String name=connectTarget==null?"":connectTarget.name;String address=connectTarget==null?"":connectTarget.address;SimpleDateFormat clock=new SimpleDateFormat("HH:mm:ss",Locale.US);for(NotificationLog.Entry e:notifications.entries())rows.add(new SessionExport.Notification(e.type(),name,address,clock.format(new Date(e.at)),e.characteristicUuid,NotificationLog.hex(e.value)));return rows;}
     private String sessionJson(){return sessionJson(SessionExport.iso(System.currentTimeMillis()));}
     private String sessionJson(String exportedAt){List<SessionJson.Device> devices=new ArrayList<>();for(DeviceRow d:allDevices()){List<String> uuids=new ArrayList<>();if(!d.services.isEmpty())uuids.addAll(Arrays.asList(d.services.split(", ")));devices.add(new SessionJson.Device(d.source,d.name,d.address,d.rssi==0?null:d.rssi,uuids,SessionExport.iso(d.seen)));}List<SessionJson.Notification> notes=new ArrayList<>();for(NotificationLog.Entry e:notifications.entries())notes.add(new SessionJson.Notification(SessionExport.iso(e.at),e.characteristicUuid,e.type(),NotificationLog.hex(e.value),e.value.length));return SessionJson.build(getPackageName(),appVersion(),exportedAt,devices,notes,NotificationStats.of(notifications.entries()),activityLog.entries());}
+    /** True only in a debug build that actually contains the debug-only peripheral class. */
+    private boolean debugPeripheralAvailable(){
+        try{Class.forName("com.bluetoothailab.VirtualPeripheral");return true;}
+        catch(Throwable ignored){return false;}
+    }
+    /** Debug-only entry point; release builds contain neither this path nor the class. */
+    private void runDebugPeripheral(){
+        try{Class<?> type=Class.forName("com.bluetoothailab.VirtualPeripheral");
+            type.getMethod("attach",MainActivity.class).invoke(null,this);}
+        catch(Throwable error){toast("The debug virtual peripheral is unavailable in this build.");}
+    }
     private String appVersion(){try{String v=getPackageManager().getPackageInfo(getPackageName(),0).versionName;return v==null?"unknown":v;}catch(Exception e){return "unknown";}}
-    private void settings(){heading(getString(R.string.heading_settings));note("Bluetooth AI Lab runs scans only while the app is in use. No background scan service, ads, analytics, cloud API, account, or API key.");card("ANDROID PERMISSIONS","Android 12+ uses Nearby devices (BLUETOOTH_SCAN / CONNECT). Android 6–11 requires foreground location permission for scan results. The app does not request location on Android 12+.",null);permissionCard();card("BLUETOOTH","Adapter: "+(adapter==null?"not available":adapter.isEnabled()?"enabled":"disabled")+"\nBLE rows are actual scan results; Classic rows come from Android discovery; paired rows come from the adapter bond list.",null);addButton("REQUEST BLUETOOTH PERMISSIONS",this::requestBtPermissions);addButton("OPEN APP SETTINGS",this::openAppSettings);addButton("STOP ALL SCANS",()->{stopBle();stopClassic();showPage("Settings");});if(gatt!=null)addButton("DISCONNECT GATT",()->{disconnectGatt();showPage("Settings");});addButton(getString(R.string.action_diagnostics),this::showDiagnostics);addButton(getString(R.string.action_self_check),this::showSelfCheck);addButton(rememberRecent?getString(R.string.action_recent_on,recentDevices.size()):getString(R.string.action_recent_off),this::toggleRemembered);if(!recentDevices.isEmpty())addButton(getString(R.string.action_clear_recent),this::clearRecent);note("Data controls: clear scanner session results on their scanner screens. The activity log is local to this app process.");}
+    private void settings(){heading(getString(R.string.heading_settings));note(getString(R.string.copy_095));card(getString(R.string.copy_096),getString(R.string.copy_097),null);permissionCard();card(getString(R.string.copy_153),getString(R.string.copy_098,adapter==null?getString(R.string.copy_181):adapter.isEnabled()?getString(R.string.copy_179):getString(R.string.copy_180)),null);addButton(getString(R.string.copy_031),this::requestBtPermissions);addButton(getString(R.string.copy_099),this::openAppSettings);addButton(getString(R.string.copy_100),()->{stopBle();stopClassic();showPage("Settings");});if(gatt!=null)addButton(getString(R.string.copy_101),()->{disconnectGatt();showPage("Settings");});addButton(getString(R.string.action_diagnostics),this::showDiagnostics);addButton(getString(R.string.action_self_check),this::showSelfCheck);addButton(rememberRecent?getString(R.string.action_recent_on,recentDevices.size()):getString(R.string.action_recent_off),this::toggleRemembered);if(!recentDevices.isEmpty())addButton(getString(R.string.action_clear_recent),this::clearRecent);note(getString(R.string.copy_102));}
     /** One log entry: the stamp column, then the message, so a long session scans vertically. */
     private void logRow(String entry){
         LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);
