@@ -220,6 +220,28 @@ public class UiRenderTest {
         assertHasText(activity, "body", "AudioTrack write returned 0 of 139356 samples");
     }
 
+    @Test
+    public void routeDiagnosticShowsOutputsAttemptsAndFinalRoute() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        selectFakeDevice(activity);
+        ToneTrace trace = new ToneTrace();
+        trace.output("BtAILab Buds · Bluetooth media (A2DP) (#12)", true);
+        trace.output("BtAILab Buds · Bluetooth call audio (SCO) (#13)", false);
+        trace.attempt("Bluetooth media · preferred", "this phone's speaker");
+        trace.attempt("Bluetooth media · default", "this phone's speaker");
+        trace.attempt("Bluetooth call audio · preferred", "could not start");
+        trace.attempt("Phone fallback", "this phone's speaker");
+        trace.finalRoute("this phone's speaker");
+        setField(activity, "lastToneRoute", "this phone's speaker");
+        setField(activity, "lastToneTrace", trace);
+        renderPage(activity, "Device Inspector", "41-route-diagnostic", 1080, 3800);
+        assertHasText(activity, "body", "ROUTE DIAGNOSTIC");
+        assertHasText(activity, "body", "preferred accepted");
+        assertHasText(activity, "body", "preferred rejected");
+        assertHasText(activity, "body", "Bluetooth media · preferred");
+        assertHasText(activity, "body", "Final: this phone's speaker");
+    }
+
     private Object field(MainActivity activity, String name) throws Exception {
         java.lang.reflect.Field field = MainActivity.class.getDeclaredField(name);
         field.setAccessible(true);

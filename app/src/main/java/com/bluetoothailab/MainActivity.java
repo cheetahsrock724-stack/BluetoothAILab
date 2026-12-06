@@ -124,6 +124,7 @@ public class MainActivity extends Activity {
     private boolean emphasisUsed;
     private TextView soundDetails;
     private TextView soundToneDetails;
+    private TextView soundDiagnostic;
     private TextView notificationTrend;
     private boolean refreshPending;
     private RecentDevices recentDevices = new RecentDevices();
@@ -135,6 +136,7 @@ public class MainActivity extends Activity {
     private ScanFilter.Sort bleSort = ScanFilter.Sort.SIGNAL;
     private final LinkQuality linkQuality = new LinkQuality();
     private String lastToneRoute = "not played yet";
+    private ToneTrace lastToneTrace = ToneTrace.empty();
     private final Runnable refreshRunnable = new Runnable() {
         @Override public void run() {
             refreshPending = false;
@@ -343,7 +345,7 @@ public class MainActivity extends Activity {
     private TextView text(String s,int size,int color,boolean bold){return Ui.label(this,s,color,size,0f,bold);}
     private void showPage(String p) {
         String previous=page; int previousScroll=scroll==null?0:scroll.getScrollY();
-        page=p; bleListHost=null; bleCount=null; latestDetails=null; notificationSummary=null; notificationStatsLine=null; notificationTrend=null; notificationList=null; panelValues.clear(); body.removeAllViews(); emphasisUsed=false; soundDetails=null; soundToneDetails=null; radar=null; scanDuration=null; heroCount=null; heroMix=null;
+        page=p; bleListHost=null; bleCount=null; latestDetails=null; notificationSummary=null; notificationStatsLine=null; notificationTrend=null; notificationList=null; panelValues.clear(); body.removeAllViews(); emphasisUsed=false; soundDetails=null; soundToneDetails=null; soundDiagnostic=null; radar=null; scanDuration=null; heroCount=null; heroMix=null;
         sectionNav();
         if(p.equals("Dashboard")) dashboard(); else if(p.equals("BLE Scanner")) bleScreen(); else if(p.equals("Classic Scanner")) classicScreen(); else if(p.equals("Devices")) devicesPage(); else if(p.equals("Device Inspector")) inspector(); else if(p.equals("Device Panel")) panel(); else if(p.equals("ESP32 Controller")) controller(); else if(p.equals("AI Assistant")) assistant(); else if(p.equals("Security Audit")) securityAudit(); else if(p.equals("Activity Log")) logs(); else settings();
         updateStatusChip();
@@ -997,19 +999,25 @@ public class MainActivity extends Activity {
         toneLabel.setPadding(0,dp(12),0,0);c.addView(toneLabel);
         soundToneDetails=Ui.label(this,toneStatusText(),ToneReport.failed(lastToneRoute)?Ui.MAGENTA:Ui.MUTED,11.5f,.01f,false);
         soundToneDetails.setLineSpacing(dp(3),1f);soundToneDetails.setPadding(0,dp(4),0,0);c.addView(soundToneDetails);
+        TextView diagnosticLabel=Ui.label(this,getString(R.string.audio_diagnostic),Ui.MUTED,9.5f,.10f,true);
+        diagnosticLabel.setPadding(0,dp(12),0,0);c.addView(diagnosticLabel);
+        soundDiagnostic=Ui.label(this,diagnosticText(),Ui.MUTED,10.5f,0f,false);
+        soundDiagnostic.setLineSpacing(dp(3),1f);soundDiagnostic.setPadding(0,dp(4),0,0);c.addView(soundDiagnostic);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,dp(5),0,dp(5)); body.addView(c,lp);
     }
     private String toneStatusText(){return "not played yet".equals(lastToneRoute)?getString(R.string.audio_not_played):lastToneRoute;}
+    private String diagnosticText(){String text=lastToneTrace.format();return text.isEmpty()?getString(R.string.audio_diagnostic_empty):text;}
     private void refreshSoundCard(){
         if(soundDetails!=null)soundDetails.setText(AudioRoute.summary(this,audioOut.outputs()));
         if(soundToneDetails!=null){
             soundToneDetails.setText(toneStatusText());
             soundToneDetails.setTextColor(ToneReport.failed(lastToneRoute)?Ui.MAGENTA:Ui.MUTED);
         }
+        if(soundDiagnostic!=null)soundDiagnostic.setText(diagnosticText());
     }
     private void playTone(){playTone(selected);}
     /** The same tone path for the selected device and for an audio-class card in a scan list. */
-    private void playTone(DeviceRow row){BluetoothDevice device=row==null?null:row.device;toast("Test tone…");audioOut.play(device,route->runOnUiThread(()->{lastToneRoute=route;log("Test tone → "+route+".");toast("Test tone → "+route);refreshSoundCard();}));}
+    private void playTone(DeviceRow row){BluetoothDevice device=row==null?null:row.device;toast("Test tone…");audioOut.play(device,route->runOnUiThread(()->{lastToneRoute=route;lastToneTrace=audioOut.lastTrace();log("Test tone → "+route+".");toast("Test tone → "+route);refreshSoundCard();}));}
     private void connectSelected(){if(selected==null)return;if(!ready())return;try{if(adapter.isDiscovering())adapter.cancelDiscovery();ensureBondReceiver();cacheRefreshes=0;connectTarget=selected;linkQuality.clear();log("User initiated GATT connection to "+connectTarget.address);session.connect();showPage("Device Inspector");}catch(SecurityException e){requestBtPermissions();}}
     private void select(DeviceRow d){if(session.isRetrying()&&(connectTarget==null||!connectTarget.address.equals(d.address)))session.stopRetrying("device selection changed");if(selected!=null&&!selected.address.equals(d.address)){hackReport.clear();panelLastValues.clear();descriptorReadings.clear();infoValues.clear();infoReads=0;infoReadTarget=0;infoRunActive=false;hackArmed=false;hackRunActive=false;}selected=d;showPage("Device Inspector");}
     private void startConnection(){if(connectTarget==null){session.connectionAttemptFailed();return;}try{gatt=connectTarget.device.connectGatt(this,false,gattCallback, BluetoothDevice.TRANSPORT_LE);transport.setGatt(gatt);if(gatt==null){toast("Connect request was refused.");session.connectionAttemptFailed();}}catch(SecurityException e){requestBtPermissions();session.connectionAttemptFailed();}catch(Exception e){toast("Connect failed: "+e.getMessage());session.connectionAttemptFailed();}}

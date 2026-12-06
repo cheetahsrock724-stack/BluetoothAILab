@@ -156,6 +156,7 @@ final class AudioOut {
     private final ToneRun toneRun = new ToneRun();
     private final TrackFactory trackFactory;
     private final RouteProvider routeProvider;
+    private volatile ToneTrace lastTrace = ToneTrace.empty();
 
     AudioOut(Context context) {
         this(context, AUDIO_TRACK_FACTORY, null);
@@ -165,6 +166,11 @@ final class AudioOut {
         this.context = context;
         this.trackFactory = trackFactory;
         this.routeProvider = routeProvider;
+    }
+
+    /** The outputs and attempts from the most recent tone, for the on-screen diagnostic. */
+    ToneTrace lastTrace() {
+        return lastTrace;
     }
 
     /** Every output Android reports, so a screen can show the routes a tone would use. */
@@ -204,6 +210,7 @@ final class AudioOut {
             }
         });
         if (!started) {
+            lastTrace = ToneTrace.empty();
             listener.onRoute("a test tone is already playing");
         }
     }
@@ -214,6 +221,10 @@ final class AudioOut {
      * leave the route ducked or silent.
      */
     String routeReport(AudioManager manager, String target) {
+        ToneTrace trace = new ToneTrace();
+        lastTrace = trace;
+        traceOutputs(manager, trace);
+
         int focus = requestFocus(manager);
         int previousMode = manager == null ? AudioManager.MODE_NORMAL : manager.getMode();
         RouteProvider routes = routeProvider != null ? routeProvider : new ManagerRoutes(manager);
@@ -221,36 +232,43 @@ final class AudioOut {
             AudioDeviceInfo media = routes.media(target);
             Attempt mediaAttempt = media == null ? Attempt.skipped()
                     : playOn(media, AudioAttributes.USAGE_MEDIA, true);
+            trace.attempt("Bluetooth media · preferred", attemptResult(mediaAttempt));
             AudioDeviceInfo played = mediaAttempt.device;
             boolean started = mediaAttempt.started;
             String failure = mediaAttempt.failure;
             if (isHeadset(played)) {
-                return route(played) + volume(manager);
+                return finished(trace, played, manager);
             }
             // Some phones accept setPreferredDevice and still use the speaker. In that case ask
             // Android's own media policy for the connected A2DP/LE device before trying call audio.
             if (media != null && started) {
                 Attempt defaultMedia = playOn(null, AudioAttributes.USAGE_MEDIA, true);
+                trace.attempt("Bluetooth media · default", attemptResult(defaultMedia));
                 if (defaultMedia.failure != null) {
                     failure = defaultMedia.failure;
                 }
                 if (isHeadset(defaultMedia.device)) {
-                    return route(defaultMedia.device) + volume(manager);
+                    return finished(trace, defaultMedia.device, manager);
                 }
                 if (played == null) {
                     played = defaultMedia.device;
                 }
             }
             AudioDeviceInfo sco = routes.sco(target);
-            if (sco != null && routes.startSco(sco, previousMode)) {
+            if (sco == null) {
+                trace.attempt("Bluetooth call audio · preferred", "no SCO output reported");
+            } else if (!routes.startSco(sco, previousMode)) {
+                trace.attempt("Bluetooth call audio · preferred", "could not start");
+            } else {
                 Attempt scoAttempt = playOn(sco, AudioAttributes.USAGE_VOICE_COMMUNICATION, true);
                 routes.stopSco(previousMode);
+                trace.attempt("Bluetooth call audio · preferred", attemptResult(scoAttempt));
                 started |= scoAttempt.started;
                 if (scoAttempt.failure != null) {
                     failure = scoAttempt.failure;
                 }
                 if (isHeadset(scoAttempt.device)) {
-                    return route(scoAttempt.device) + volume(manager);
+                    return finished(trace, scoAttempt.device, manager);
                 }
                 if (played == null) {
                     played = scoAttempt.device;
@@ -258,6 +276,7 @@ final class AudioOut {
             }
             if (played == null && !started) {
                 Attempt fallback = playOn(null, AudioAttributes.USAGE_MEDIA, false);
+                trace.attempt("Phone fallback", attemptResult(fallback));
                 started |= fallback.started;
                 if (fallback.failure != null) {
                     failure = fallback.failure;
@@ -267,6 +286,7 @@ final class AudioOut {
                 // The Bluetooth probes were silent on purpose. Play a normal tone so a missing
                 // headset route is still audible, and report the speaker route honestly.
                 Attempt fallback = playOn(null, AudioAttributes.USAGE_MEDIA, false);
+                trace.attempt("Phone fallback", attemptResult(fallback));
                 started |= fallback.started;
                 if (fallback.failure != null) {
                     failure = fallback.failure;
@@ -277,19 +297,91 @@ final class AudioOut {
             }
             if (played == null) {
                 if (started) {
-                    return "audio output · route not reported" + volume(manager);
+                    return finished(trace, null, manager);
                 }
-                return ToneReport.failure(failure) + volume(manager);
+                String result = ToneReport.failure(failure) + volume(manager);
+                trace.finalRoute(result);
+                return result;
             }
             String where = route(played);
             if (target != null) {
                 where = where + " · no Bluetooth audio route to this device";
             }
-            return where + volume(manager);
+            trace.finalRoute(where + volume(manager));
+            return trace.finalRoute();
         } finally {
             abandonFocus(manager, focus);
             restoreMode(manager, previousMode);
         }
+    }
+
+    /** Lists each Bluetooth output and checks whether this AudioTrack accepts it as preferred. */
+    private void traceOutputs(AudioManager manager, ToneTrace trace) {
+        if (manager == null) {
+            return;
+        }
+        List<AudioDeviceInfo> outputs = new ArrayList<>();
+        try {
+            for (AudioDeviceInfo output : manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                if (isHeadset(output)) {
+                    outputs.add(output);
+                }
+            }
+        } catch (SecurityException e) {
+            trace.note("Audio outputs unavailable (permission denied)");
+            return;
+        }
+        if (outputs.isEmpty()) {
+            trace.note("No Bluetooth outputs reported");
+            return;
+        }
+        Track probe = null;
+        boolean canTest = true;
+        try {
+            probe = trackFactory.create(AudioAttributes.USAGE_MEDIA,
+                    TonePlayer.render().length * 2);
+            probe.addRoutingListener();
+        } catch (Exception e) {
+            canTest = false;
+        }
+        try {
+            for (AudioDeviceInfo output : outputs) {
+                String label = route(output) + " (#" + output.getId() + ")";
+                Boolean accepted = null;
+                if (canTest) {
+                    try {
+                        accepted = probe.setPreferredDevice(output);
+                    } catch (RuntimeException ignored) {
+                    }
+                }
+                trace.output(label, accepted);
+            }
+        } finally {
+            if (probe != null) {
+                try {
+                    probe.release();
+                } catch (RuntimeException ignored) {
+                }
+            }
+        }
+    }
+
+    private String attemptResult(Attempt attempt) {
+        if (attempt.failure != null) {
+            return "failed · " + attempt.failure;
+        }
+        if (!attempt.started) {
+            return "not tried";
+        }
+        return attempt.device == null ? "route not reported" : route(attempt.device);
+    }
+
+    private String finished(ToneTrace trace, AudioDeviceInfo device, AudioManager manager) {
+        String result = device == null ? "audio output · route not reported"
+                : route(device);
+        result = result + volume(manager);
+        trace.finalRoute(result);
+        return result;
     }
 
     private int requestFocus(AudioManager manager) {

@@ -402,5 +402,7 @@ Enlace: %3$s</string>
     <string name="ai_explain_hack_query">Explica los resultados del hack de IA</string>
     <string name="ai_hack_dialog_title">HACK DE IA · %1$s</string>
     <string name="audio_last_tone">ÚLTIMO TONO</string>
+    <string name="audio_diagnostic">DIAGNÓSTICO DE RUTA</string>
+    <string name="audio_diagnostic_empty">Ejecuta el tono de prueba para registrar las salidas Bluetooth y los intentos.</string>
     <string name="audio_not_played">El tono de prueba aún no se ha ejecutado.</string>
 </resources>
