@@ -104,7 +104,7 @@ arduino-cli compile --fqbn esp32:esp32:esp32 esp32/BluetoothAILabEsp32
 arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:esp32 esp32/BluetoothAILabEsp32
 ```
 
-Then, in the app: open **BLE Scanner**, scan, select `BluetoothAILab-ESP32`, and tap **CONNECT AND DISCOVER GATT**. The characteristic then offers READ, WRITE VALUE and ENABLE NOTIFICATIONS: send `UTF-8:LED ON` (the app's UTF-8 prefix) and watch the value appear in the LATEST VALUE card under NOTIFICATIONS in the Device Inspector, with the same value in both exports. The Controller screen's documented-shortcut form accepts the same service and characteristic UUIDs.
+Then, in the app: open **BLE Scanner**, scan, select `BluetoothAILab-ESP32`, and tap **CONNECT AND DISCOVER GATT**. The characteristic then offers READ, WRITE VALUE and ENABLE NOTIFICATIONS: send `UTF-8:LED ON` (the app's UTF-8 prefix) and watch the value appear in the LATEST VALUE card under NOTIFICATIONS in the Device Inspector, with the same value in both exports. The card is the live part of that section: the list below it is a snapshot taken when the page opens, so nothing shifts while values arrive. The Controller screen's documented-shortcut form accepts the same service and characteristic UUIDs.
 
 ## Not implemented / limitations
 
