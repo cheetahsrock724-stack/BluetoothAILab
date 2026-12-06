@@ -28,6 +28,7 @@ final class AudioOut {
     }
 
     private final Context context;
+    private volatile boolean playing;
 
     AudioOut(Context context) {
         this.context = context;
@@ -51,6 +52,11 @@ final class AudioOut {
     }
 
     void play(BluetoothDevice device, final Listener listener) {
+        if (playing) {
+            listener.onRoute("a test tone is already playing");
+            return;
+        }
+        playing = true;
         final AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         String address = null;
         try {
@@ -66,6 +72,7 @@ final class AudioOut {
                 AudioDeviceInfo a2dp = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, target);
                 AudioDeviceInfo played = a2dp == null ? null : playOn(a2dp, AudioAttributes.USAGE_MEDIA);
                 if (isHeadset(played)) {
+                    playing = false;
                     listener.onRoute(route(played) + volume);
                     return;
                 }
@@ -74,6 +81,7 @@ final class AudioOut {
                     AudioDeviceInfo scoPlayed = playOn(null, AudioAttributes.USAGE_VOICE_COMMUNICATION);
                     stopSco(manager);
                     if (isHeadset(scoPlayed)) {
+                        playing = false;
                         listener.onRoute(route(scoPlayed) + volume);
                         return;
                     }
@@ -89,6 +97,7 @@ final class AudioOut {
                 if (target != null) {
                     where = where + " · no Bluetooth audio route to this device";
                 }
+                playing = false;
                 listener.onRoute(where + volume);
             }
         }, "test-tone").start();
