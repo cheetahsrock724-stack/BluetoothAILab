@@ -398,7 +398,8 @@ public class MainActivity extends Activity {
             List<DevicePanel.Control> controls=new ArrayList<>();
             for(BluetoothGattCharacteristic c:s.getCharacteristics())controls.add(DevicePanel.control(c.getUuid().toString(),c.getProperties()));
             if(DevicePanel.actionable(controls).isEmpty())continue;
-            heading("SERVICE · "+s.getUuid());
+            String serviceName=GattNames.serviceName(s.getUuid().toString());
+            heading(serviceName!=null?serviceName.toUpperCase(java.util.Locale.ROOT)+" SERVICE · "+GattNames.shortForm(s.getUuid().toString()):"SERVICE · "+s.getUuid());
             for(BluetoothGattCharacteristic c:s.getCharacteristics()){
                 DevicePanel.Control control=DevicePanel.control(c.getUuid().toString(),c.getProperties());
                 if(control.actionable())panelControl(c,control);
@@ -407,15 +408,15 @@ public class MainActivity extends Activity {
     }
     private void panelControl(BluetoothGattCharacteristic c,DevicePanel.Control control){
         LinearLayout shell=cardShell();
-        shell.addView(text(control.label(),15,0xffe8f7fb,true));
-        TextView detail=text(control.subtitle()+"\n"+c.getUuid().toString(),12,MUTED,false);
+        shell.addView(text(control.title(),15,0xffe8f7fb,true));
+        TextView detail=text((control.standard()?control.label()+" · ":"")+control.subtitle()+"\n"+c.getUuid().toString(),12,MUTED,false);
         detail.setPadding(0,dp(4),0,0);shell.addView(detail);
         String lastValue=panelLastValues.get(control.characteristicUuid);
         TextView value=text(lastValue!=null?lastValue:getString(R.string.panel_value_pending),13,CYAN,false);value.setPadding(0,dp(6),0,0);shell.addView(value);
         panelValues.put(control.characteristicUuid,value);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));body.addView(shell,lp);
-        if(control.canRead())addButton("READ "+control.label(),()->readChar(c));
-        if(control.canWrite())addButton("WRITE "+control.label()+"…",()->promptWrite(c));
+        if(control.canRead())addButton("READ "+control.title(),()->readChar(c));
+        if(control.canWrite())addButton("WRITE "+control.title()+"…",()->promptWrite(c));
         if(control.canSubscribe())addButton(DevicePanel.toggleLabel(control,session.isSubscribed(control.characteristicUuid)),()->toggleNotify(c));
     }
     /** Keeps the panel's own value line current while it is open; null means the read failed. */

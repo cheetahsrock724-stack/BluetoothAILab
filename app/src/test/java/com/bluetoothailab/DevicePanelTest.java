@@ -56,6 +56,22 @@ public class DevicePanelTest {
     }
 
     @Test
+    public void standardCharacteristicsAreTitledByName() {
+        DevicePanel.Control battery = DevicePanel.control("00002a19-0000-1000-8000-00805f9b34fb",
+                DevicePanel.PROPERTY_READ | DevicePanel.PROPERTY_NOTIFY);
+
+        assertEquals("Battery Level", battery.title());
+        assertEquals("2a19", battery.label());
+        assertTrue(battery.standard());
+        assertEquals("ENABLE NOTIFICATIONS Battery Level", DevicePanel.toggleLabel(battery, false));
+
+        DevicePanel.Control custom = DevicePanel.control(UUID, DevicePanel.PROPERTY_READ);
+        assertEquals(UUID.substring(0, 8), custom.title());
+        assertEquals(custom.label(), custom.title());
+        assertFalse(custom.standard());
+    }
+
+    @Test
     public void theNotificationButtonFollowsTheSubscriptionState() {
         DevicePanel.Control control = DevicePanel.control(UUID, DevicePanel.PROPERTY_NOTIFY);
 

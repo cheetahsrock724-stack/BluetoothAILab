@@ -46,12 +46,20 @@ public final class DevicePanel {
             return canRead() || canWrite() || canSubscribe();
         }
 
-        /** The first eight hex digits, as the app labels every characteristic. */
+        /** The short hex form, as the app labels every characteristic. */
         public String label() {
-            if (characteristicUuid == null) {
-                return "?";
-            }
-            return characteristicUuid.length() > 8 ? characteristicUuid.substring(0, 8) : characteristicUuid;
+            return GattNames.shortForm(characteristicUuid);
+        }
+
+        /** True when this is a well-known SIG characteristic the panel can name. */
+        public boolean standard() {
+            return GattNames.characteristicName(characteristicUuid) != null;
+        }
+
+        /** The standard name when there is one, otherwise the short hex label. */
+        public String title() {
+            String name = GattNames.characteristicName(characteristicUuid);
+            return name != null ? name : label();
         }
 
         /** The operations offered, in a fixed order so the panel reads the same every time. */
@@ -90,7 +98,7 @@ public final class DevicePanel {
 
     /** The notification button's label for a row, so a rebuild cannot leave it stale. */
     public static String toggleLabel(Control control, boolean subscribed) {
-        return (subscribed ? "DISABLE" : "ENABLE") + " NOTIFICATIONS " + control.label();
+        return (subscribed ? "DISABLE" : "ENABLE") + " NOTIFICATIONS " + control.title();
     }
 
     /** Keeps only the rows that offer something, preserving the device's own order. */
