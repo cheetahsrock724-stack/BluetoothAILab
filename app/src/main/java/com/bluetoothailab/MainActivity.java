@@ -958,15 +958,13 @@ public class MainActivity extends Activity {
     private List<SessionExport.Notification> notificationRowsForCsv(){List<SessionExport.Notification> rows=new ArrayList<>();String name=connectTarget==null?"":connectTarget.name;String address=connectTarget==null?"":connectTarget.address;SimpleDateFormat clock=new SimpleDateFormat("HH:mm:ss",Locale.US);for(NotificationLog.Entry e:notifications.entries())rows.add(new SessionExport.Notification(e.type(),name,address,clock.format(new Date(e.at)),e.characteristicUuid,NotificationLog.hex(e.value)));return rows;}
     private String sessionJson(){return sessionJson(SessionExport.iso(System.currentTimeMillis()));}
     private String sessionJson(String exportedAt){List<SessionJson.Device> devices=new ArrayList<>();for(DeviceRow d:allDevices()){List<String> uuids=new ArrayList<>();if(!d.services.isEmpty())uuids.addAll(Arrays.asList(d.services.split(", ")));devices.add(new SessionJson.Device(d.source,d.name,d.address,d.rssi==0?null:d.rssi,uuids,SessionExport.iso(d.seen)));}List<SessionJson.Notification> notes=new ArrayList<>();for(NotificationLog.Entry e:notifications.entries())notes.add(new SessionJson.Notification(SessionExport.iso(e.at),e.characteristicUuid,e.type(),NotificationLog.hex(e.value),e.value.length));return SessionJson.build(getPackageName(),appVersion(),exportedAt,devices,notes,NotificationStats.of(notifications.entries()),activityLog.entries());}
-    /** True only in a debug build that actually contains the debug-only peripheral class. */
+    /** The debug source set returns true here; the release no-op returns false. */
     private boolean debugPeripheralAvailable(){
-        try{Class.forName("com.bluetoothailab.VirtualPeripheral");return true;}
-        catch(Throwable ignored){return false;}
+        return DebugHooks.available();
     }
     /** Debug-only entry point; release builds contain neither this path nor the class. */
     private void runDebugPeripheral(){
-        try{Class<?> type=Class.forName("com.bluetoothailab.VirtualPeripheral");
-            type.getMethod("attach",MainActivity.class).invoke(null,this);}
+        try{DebugHooks.attach(this);}
         catch(Throwable error){toast("The debug virtual peripheral is unavailable in this build.");}
     }
     private String appVersion(){try{String v=getPackageManager().getPackageInfo(getPackageName(),0).versionName;return v==null?"unknown":v;}catch(Exception e){return "unknown";}}
