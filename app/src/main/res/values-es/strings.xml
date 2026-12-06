@@ -81,7 +81,7 @@
 <string name="copy_053">MTU ATT (B): %1$d; carga por operación (B): %2$d; timeout (s): %3$d; un intento de conexión sin respuesta se abandona tras %4$d s y el límite de reintentos es %5$d.</string>
 <string name="copy_054">GATT está conectado a %1$s · %2$s; los servicios siguientes pertenecen a ese dispositivo, no a la nueva selección.</string>
 <string name="copy_055">Reproduce por la ruta que Android usa ahora y luego indica la salida alcanzada. GATT no transporta audio, así que un enlace solo nunca produce sonido.</string>
-<string name="copy_056">Prueba primero la ruta multimedia A2DP de este dispositivo y luego la de llamadas (SCO), e indica cuál usó Android. GATT no transporta audio, así que Android ya debe tener el dispositivo como ruta de audio Bluetooth.</string>
+<string name="copy_056">Prueba primero la ruta multimedia de este dispositivo (A2DP y luego audio LE), después su ruta de llamada (SCO), e informa a cuál enrutó Android realmente. GATT no transporta audio: el dispositivo debe existir ya como ruta de audio Bluetooth.</string>
 <string name="copy_057">RUTAS DE AUDIO</string>
 <string name="copy_058">REPRODUCIR TONO</string>
 <string name="copy_059">ACTUALIZAR NOTIFICACIONES</string>
@@ -225,8 +225,7 @@ Enlace: %3$s</string>
     <string name="copy_213">ESCRIBIR</string>
     <string name="copy_214">INDICAR</string>
 
-    <string name="audio_summary">Media (A2DP): %1$s
-Audio de llamadas (SCO): %2$s</string>
+    <string name="audio_summary">Media (A2DP): %1$s\nAudio de llamadas (SCO): %2$s</string>
     <string name="audio_not_connected">no conectado</string>
     <string name="audio_route_present">Android tiene ahora una ruta de audio Bluetooth, así que el tono se ofrece primero a ella. Si no suena, revisa el volumen multimedia.</string>
     <string name="audio_route_absent">Android aún no tiene una ruta de audio Bluetooth. Vincula los auriculares en Ajustes › Bluetooth de Android (no solo en esta app) y vuelve a abrir esta pantalla.</string>
@@ -395,4 +394,11 @@ Audio de llamadas (SCO): %2$s</string>
         <item quantity="other">%1$d características escribibles observadas.</item>
     </plurals>
     <string name="audit_no_device">SIN DISPOSITIVO</string>
+    <string name="ai_hack_action">EJECUTAR HACK DE IA AUTORIZADO</string>
+    <string name="ai_hack_note">El asistente se conecta, enumera cada servicio y característica GATT y lee todos los valores READ. No puede saltarse el emparejamiento, adivinar credenciales ni escribir.</string>
+    <string name="ai_hack_ble_only">El HACK de IA es solo para BLE. Selecciona primero un dispositivo en el escáner BLE.</string>
+    <string name="answer_hack_results">RESULTADOS DEL HACK DE IA\n%1$s</string>
+    <string name="ai_explain_hack">EXPLICAR RESULTADOS DEL HACK</string>
+    <string name="ai_explain_hack_query">Explica los resultados del hack de IA</string>
+    <string name="ai_hack_dialog_title">HACK DE IA · %1$s</string>
 </resources>

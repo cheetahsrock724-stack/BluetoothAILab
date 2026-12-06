@@ -60,6 +60,7 @@ public class UiRenderTest {
         assertHasText(activity, "body", "RECENT DEVICES: ON");
         assertHasText(activity, "body", "SECURITY AUDIT");
         renderPage(activity, "AI Assistant", "07-assistant");
+        assertHasText(activity, "body", "RUN AUTHORIZED AI HACK");
         assertHasText(activity, "body", "SEARCH SIGNAL REFERENCE");
         assertHasText(activity, "body", "OFFLINE SIGNAL REFERENCE");
         renderPage(activity, "Classic Scanner", "10-classic");
@@ -154,8 +155,11 @@ public class UiRenderTest {
         java.lang.reflect.Method answer = MainActivity.class.getDeclaredMethod("answer", String.class);
         answer.setAccessible(true);
         answer.invoke(activity, "Which UUIDs does this service use?");
-        renderPage(activity, "AI Assistant", "32-assistant-answer", 1080, 3600);
+        renderPage(activity, "AI Assistant", "32-assistant-answer", 1080, 4200);
         assertHasText(activity, "body", "DEVICE PANEL");
+        renderPage(activity, "AI Assistant", "33-assistant-ai-hack", 1080, 4200);
+        assertHasText(activity, "body", "RUN AUTHORIZED AI HACK");
+        assertHasText(activity, "body", "AI HACK");
     }
 
     /** Mirrors the service/characteristic shape Android reports after discovery, without a radio. */

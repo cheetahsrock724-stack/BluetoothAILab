@@ -12,8 +12,8 @@ public class TargetBriefTest {
         String brief = TargetBrief.acquired("BluetoothAILab-ESP32", "A4:CF:12:34:56:78", "BLE", -52);
 
         assertEquals("TARGET ACQUIRED\nBluetoothAILab-ESP32 · A4:CF:12:34:56:78\nBLE · -52 dBm\n"
-                + "HACK DEVICE connects, enumerates every service and characteristic, and reads each"
-                + " characteristic that exposes READ.", brief);
+                + "The authorized pass connects, enumerates every service and characteristic, and reads"
+                + " each characteristic that exposes READ.", brief);
     }
 
     @Test
@@ -37,7 +37,7 @@ public class TargetBriefTest {
     public void aClassicSelectionSaysTheRunIsBleOnly() {
         String brief = TargetBrief.acquired("Headset", "11:22:33:44:55:66", "PAIRED", 0);
 
-        assertTrue(brief.contains("HACK DEVICE is BLE-only"));
+        assertTrue(brief.contains("The authorized pass is BLE-only"));
         assertTrue(brief.contains("this selection came from PAIRED"));
         assertTrue("a Classic selection must not promise a GATT run", !brief.contains("exposes READ."));
     }

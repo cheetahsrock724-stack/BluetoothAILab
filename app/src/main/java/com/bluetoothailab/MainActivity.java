@@ -107,6 +107,7 @@ public class MainActivity extends Activity {
     private boolean hackArmed, hackRunActive;
     private int hackReadable, hackReads, hackReadTarget;
     private final HackReport hackReport = new HackReport();
+    private String hackOriginPage;
     private final Map<String, TextView> panelValues = new LinkedHashMap<>();
     private final Map<String, String> descriptorReadings = new LinkedHashMap<>();
     private final Map<String, byte[]> infoValues = new LinkedHashMap<>();
@@ -220,7 +221,7 @@ public class MainActivity extends Activity {
             @Override public void cancel(Runnable task) { handler.removeCallbacks(task); }
         }, new GattSession.Listener() {
             @Override public void onLog(String message) { log("GATT " + message); }
-            @Override public void onStateChanged() { if ("Device Inspector".equals(page) || "ESP32 Controller".equals(page) || "Device Panel".equals(page) || "Security Audit".equals(page)) showPage(page); }
+            @Override public void onStateChanged() { if ("Device Inspector".equals(page) || "ESP32 Controller".equals(page) || "Device Panel".equals(page) || "Security Audit".equals(page) || "AI Assistant".equals(page)) showPage(page); }
             @Override public void onMessage(String message) { toast(message); }
             @Override public void onNotification(String characteristicUuid, byte[] value, boolean indication) { notifications.add(System.currentTimeMillis(), characteristicUuid, value, indication); notificationArrived(); }
             @Override public void onConnectRequested() { startConnection(); }
@@ -275,7 +276,8 @@ public class MainActivity extends Activity {
     private void hackSelected(){
         if(selected==null){toast("Select a device first.");return;}
         if(!ready())return;
-        new AlertDialog.Builder(this).setTitle(getString(R.string.copy_199,selected.address))
+        int title="AI Assistant".equals(page)?R.string.ai_hack_dialog_title:R.string.copy_199;
+        new AlertDialog.Builder(this).setTitle(getString(title,selected.address))
                 .setMessage("This runs only what Android allows an app: connect, enumerate services and characteristics, and read each characteristic that exposes READ.\n\nOnly continue for hardware you own or are authorized to test.")
                 .setNegativeButton(getString(R.string.copy_118),null)
                 .setPositiveButton("I am authorized · run",(d,w)->hackRun()).show();
@@ -283,10 +285,12 @@ public class MainActivity extends Activity {
     private void hackRun(){
         if(selected==null)return;
         if(hackRunActive){toast("A HACK run is already in progress.");return;}
+        hackOriginPage=page;
         // Never read through a link that belongs to a different device than the one on screen.
         if(gatt!=null&&connectTarget!=null&&!connectTarget.address.equals(selected.address)){
             log("HACK run: closing the link to "+connectTarget.address+" so the selected device is used.");
             disconnectGatt();
+            if(hackOriginPage!=null&&!hackOriginPage.equals("Device Inspector"))showPage(hackOriginPage);
         }
         hackReads=0;hackReadTarget=0;hackReport.clear();
         log("HACK run authorized for "+selected.address+".");
@@ -295,16 +299,22 @@ public class MainActivity extends Activity {
     /** Queues a read for every READ characteristic on the connected link and counts the surface. */
     private void hackReadAll(){
         hackArmed=false;hackRunActive=false;hackReads=0;hackReadTarget=0;hackReport.clear();
-        if(gatt==null||gatt.getServices()==null||gatt.getServices().isEmpty()){log("HACK run aborted: no services on this link.");return;}
+        if(gatt==null||gatt.getServices()==null||gatt.getServices().isEmpty()){log("HACK run aborted: no services on this link.");toast("No GATT services are visible yet.");finishHackRun();return;}
         int services=0,characteristics=0,readable=0;
         List<BluetoothGattCharacteristic> toRead=new ArrayList<>();
         for(BluetoothGattService s:gatt.getServices()){services++;for(BluetoothGattCharacteristic c:s.getCharacteristics()){characteristics++;if((c.getProperties()&BluetoothGattCharacteristic.PROPERTY_READ)!=0){readable++;toRead.add(c);}}}
         hackReadable=readable;
         log(TargetBrief.surface(services,characteristics,readable));
         for(BluetoothGattCharacteristic c:toRead){if(session.readCharacteristic(c.getUuid().toString()))hackReadTarget++;}
-        if(hackReadTarget==0){log(TargetBrief.finished(0,0));toast("Nothing on this device exposes READ.");return;}
+        if(hackReadTarget==0){log(TargetBrief.finished(0,0));toast("Nothing on this device exposes READ.");finishHackRun();return;}
         hackRunActive=true;
         log("HACK run reading "+hackReadTarget+" value(s)…");
+    }
+    /** Rebuilds the page that started the run, if the user is still on it. */
+    private void finishHackRun(){
+        String origin=hackOriginPage;hackOriginPage=null;
+        if(origin!=null&&page.equals(origin))showPage(origin);
+        else if("Device Inspector".equals(page)||"AI Assistant".equals(page))showPage(page);
     }
     /** Re-enables the subscriptions the snapshot captured, once the new link has reported its services. */
     private void rearmSubscriptions() {
@@ -1182,9 +1192,15 @@ public class MainActivity extends Activity {
         if(selected==null){emptyStateInto(body,LabIcon.BLUETOOTH,getString(R.string.copy_063),getString(R.string.copy_064));return;}
         sectionHeader(getString(R.string.copy_084));
         card(selected.name,targetBrief(selected),null);
-        if("BLE".equals(selected.source))addButton(getString(R.string.copy_043),this::hackSelected);
-        playToneButton(true);soundCard();
-        if(!hackReport.isEmpty()){card(getString(R.string.copy_044),hackReport.summary(this),null);note(getString(R.string.copy_045));}
+        if("BLE".equals(selected.source)){
+            addEmphasisButton(getString(R.string.ai_hack_action),this::hackSelected);
+            note(getString(R.string.ai_hack_note));
+        }else note(getString(R.string.ai_hack_ble_only));
+        playToneButton();soundCard();
+        if(!hackReport.isEmpty()){
+            card(getString(R.string.copy_044),hackReport.summary(this),null);note(getString(R.string.copy_045));
+            addButton(getString(R.string.ai_explain_hack),()->{q.setText(R.string.ai_explain_hack_query);answer(q.getText().toString());});
+        }
         addButton(getString(R.string.copy_046),()->showPage("Device Panel"));
         addButton(getString(R.string.copy_085),()->{q.setText(R.string.assistant_selected_query);answer(q.getText().toString());});
     }
@@ -1229,6 +1245,7 @@ public class MainActivity extends Activity {
                 }
             }else out.append(getString(R.string.answer_no_gatt)).append('\n');
         }
+        if(!hackReport.isEmpty())out.append('\n').append(getString(R.string.answer_hack_results,hackReport.summary(this))).append('\n');
         out.append('\n').append(getString(R.string.answer_interp)).append('\n');
         String lower=query.toLowerCase(Locale.US);
         if(lower.contains(getString(R.string.answer_uuid_label))||lower.contains(getString(R.string.answer_service_label))||lower.contains(getString(R.string.answer_characteristic_label))){
@@ -1242,6 +1259,7 @@ public class MainActivity extends Activity {
         }
         out.append("\n\n").append(getString(R.string.answer_limit)).append('\n').append(getString(R.string.answer_limit_text));
         answerCard(out.toString());log("Local assistant analysis run.");
+        if(AssistantIntent.wantsHack(query)&&selected!=null&&"BLE".equals(selected.source))hackSelected();
     }
     private void logs(){
         heading(getString(R.string.heading_log));

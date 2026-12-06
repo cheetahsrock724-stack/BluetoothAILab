@@ -28,6 +28,12 @@ final class AudioOut {
         void onRoute(String route);
     }
 
+    private static final AudioManager.OnAudioFocusChangeListener FOCUS =
+            new AudioManager.OnAudioFocusChangeListener() {
+                @Override public void onAudioFocusChange(int focusChange) {
+                }
+            };
+
     private final Context context;
     private final ToneRun toneRun = new ToneRun();
 
@@ -76,33 +82,90 @@ final class AudioOut {
         }
     }
 
-    /** Tries the device's media route, then call audio, and reports what Android actually reached. */
+    /**
+     * Tries A2DP, LE audio and hearing-aid media outputs, then call audio, and reports what
+     * Android actually reached. Audio focus is held only for the jingle so another app cannot
+     * leave the route ducked or silent.
+     */
     private String routeReport(AudioManager manager, String target) {
-        AudioDeviceInfo a2dp = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, target);
-        AudioDeviceInfo played = a2dp == null ? null : playOn(a2dp, AudioAttributes.USAGE_MEDIA);
-        if (isHeadset(played)) {
-            return route(played) + volume(manager);
-        }
-        AudioDeviceInfo sco = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, target);
-        if (sco != null && startSco(manager, sco)) {
-            AudioDeviceInfo scoPlayed = playOn(null, AudioAttributes.USAGE_VOICE_COMMUNICATION);
-            stopSco(manager);
-            if (isHeadset(scoPlayed)) {
-                return route(scoPlayed) + volume(manager);
+        int focus = requestFocus(manager);
+        int previousMode = manager == null ? AudioManager.MODE_NORMAL : manager.getMode();
+        try {
+            AudioDeviceInfo media = mediaOutput(manager, target);
+            AudioDeviceInfo played = media == null ? null : playOn(media, AudioAttributes.USAGE_MEDIA);
+            if (isHeadset(played)) {
+                return route(played) + volume(manager);
+            }
+            AudioDeviceInfo sco = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, target);
+            if (sco != null && startSco(manager, sco, previousMode)) {
+                AudioDeviceInfo scoPlayed = playOn(sco, AudioAttributes.USAGE_VOICE_COMMUNICATION);
+                stopSco(manager, previousMode);
+                if (isHeadset(scoPlayed)) {
+                    return route(scoPlayed) + volume(manager);
+                }
+                if (played == null) {
+                    played = scoPlayed;
+                }
             }
             if (played == null) {
-                played = scoPlayed;
+                played = playOn(null, AudioAttributes.USAGE_MEDIA);
+            }
+            String where = played == null ? AudioRoute.kind(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
+                    : route(played);
+            if (target != null) {
+                where = where + " · no Bluetooth audio route to this device";
+            }
+            return where + volume(manager);
+        } finally {
+            abandonFocus(manager, focus);
+            restoreMode(manager, previousMode);
+        }
+    }
+
+    private int requestFocus(AudioManager manager) {
+        if (manager == null) {
+            return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
+        }
+        try {
+            return manager.requestAudioFocus(FOCUS, AudioManager.STREAM_MUSIC,
+                    AudioManager.AUDIOFOCUS_GAIN_TRANSIENT_MAY_DUCK);
+        } catch (RuntimeException e) {
+            return AudioManager.AUDIOFOCUS_REQUEST_FAILED;
+        }
+    }
+
+    private void abandonFocus(AudioManager manager, int focus) {
+        if (manager != null && focus == AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+            try {
+                manager.abandonAudioFocus(FOCUS);
+            } catch (RuntimeException ignored) {
             }
         }
-        if (played == null) {
-            played = playOn(null, AudioAttributes.USAGE_MEDIA);
+    }
+
+    private void restoreMode(AudioManager manager, int mode) {
+        if (manager == null) {
+            return;
         }
-        String where = played == null ? AudioRoute.kind(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
-                : route(played);
-        if (target != null) {
-            where = where + " · no Bluetooth audio route to this device";
+        try {
+            manager.setMode(mode);
+        } catch (RuntimeException ignored) {
         }
-        return where + volume(manager);
+    }
+
+    /** A2DP first, then LE audio / hearing-aid outputs that some earbuds expose instead. */
+    private AudioDeviceInfo mediaOutput(AudioManager manager, String address) {
+        AudioDeviceInfo media = output(manager, AudioRoute.BLUETOOTH_A2DP, address);
+        if (media == null) {
+            media = output(manager, AudioRoute.BLE_HEADSET, address);
+        }
+        if (media == null) {
+            media = output(manager, AudioRoute.BLE_SPEAKER, address);
+        }
+        if (media == null) {
+            media = output(manager, AudioRoute.HEARING_AID, address);
+        }
+        return media;
     }
 
     private String volume(AudioManager manager) {
@@ -144,27 +207,39 @@ final class AudioOut {
     }
 
     /** Switches call audio to the headset, which is how earbuds that expose no A2DP route still sound. */
-    private boolean startSco(AudioManager manager, AudioDeviceInfo sco) {
+    private boolean startSco(AudioManager manager, AudioDeviceInfo sco, int previousMode) {
         if (manager == null) {
             return false;
         }
         try {
             if (Build.VERSION.SDK_INT >= 31) {
-                return manager.setCommunicationDevice(sco);
+                boolean set = manager.setCommunicationDevice(sco);
+                if (set) {
+                    manager.setMode(AudioManager.MODE_IN_COMMUNICATION);
+                } else {
+                    restoreMode(manager, previousMode);
+                }
+                return set;
             }
             manager.startBluetoothSco();
             manager.setBluetoothScoOn(true);
             Thread.sleep(900);
-            return manager.isBluetoothScoOn();
+            boolean on = manager.isBluetoothScoOn();
+            if (!on) {
+                restoreMode(manager, previousMode);
+            }
+            return on;
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
+            restoreMode(manager, previousMode);
             return false;
         } catch (RuntimeException e) {
+            restoreMode(manager, previousMode);
             return false;
         }
     }
 
-    private void stopSco(AudioManager manager) {
+    private void stopSco(AudioManager manager, int previousMode) {
         try {
             if (Build.VERSION.SDK_INT >= 31) {
                 manager.clearCommunicationDevice();
@@ -172,6 +247,7 @@ final class AudioOut {
                 manager.stopBluetoothSco();
                 manager.setBluetoothScoOn(false);
             }
+            manager.setMode(previousMode);
         } catch (RuntimeException ignored) {
         }
     }
@@ -201,7 +277,10 @@ final class AudioOut {
             if (preferred != null) {
                 track.setPreferredDevice(preferred);
             }
-            track.write(samples, 0, samples.length);
+            int written = track.write(samples, 0, samples.length);
+            if (written < samples.length) {
+                return null;
+            }
             track.play();
             Thread.sleep(TonePlayer.durationMs() + 250);
             if (Build.VERSION.SDK_INT >= 24) {

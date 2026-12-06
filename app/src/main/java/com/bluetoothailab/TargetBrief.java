@@ -19,11 +19,11 @@ public final class TargetBrief {
         String signal = rssi == 0 ? "signal not reported" : rssi + " dBm";
         String brief = "TARGET ACQUIRED\n" + target + " · " + address + "\n" + source + " · " + signal + "\n";
         if (!"BLE".equals(source)) {
-            return brief + "HACK DEVICE is BLE-only: this selection came from " + source
+            return brief + "The authorized pass is BLE-only: this selection came from " + source
                     + ", which is not a GATT link, so the run cannot be started here.";
         }
-        return brief + "HACK DEVICE connects, enumerates every service and characteristic, and reads each"
-                + " characteristic that exposes READ.";
+        return brief + "The authorized pass connects, enumerates every service and characteristic, and reads"
+                + " each characteristic that exposes READ.";
     }
 
     public static String surface(int services, int characteristics, int readable) {

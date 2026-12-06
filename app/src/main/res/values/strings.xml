@@ -80,7 +80,7 @@
 <string name="copy_053">ATT MTU (B): %1$d; payload per operation (B): %2$d; timeout (s): %3$d; an unanswered connection attempt is abandoned after %4$d s and the retry limit is %5$d.</string>
 <string name="copy_054">GATT is connected to %1$s · %2$s; the services below belong to that device, not to the new selection.</string>
 <string name="copy_055">Plays through the route Android is using right now, then reports the output it actually reached. GATT carries no audio, so a link alone never makes sound.</string>
-<string name="copy_056">Tries this device\'s A2DP media route first, then its call-audio (SCO) route, and reports which one Android actually routed to. GATT carries no audio, so Android must already have the device as a Bluetooth audio route.</string>
+<string name="copy_056">Tries this device\'s media route first (A2DP, then LE audio), then its call-audio (SCO) route, and reports which one Android actually routed to. GATT carries no audio, so Android must already have the device as a Bluetooth audio route.</string>
 <string name="copy_057">AUDIO ROUTES</string>
 <string name="copy_058">PLAY TEST TONE</string>
 <string name="copy_059">REFRESH NOTIFICATIONS</string>
@@ -213,8 +213,8 @@ Link: %3$s</string>
     <string name="copy_204">TARGET ACQUIRED
 %1$s · %2$s
 %3$s · %4$s</string>
-    <string name="copy_205">HACK DEVICE is BLE-only: this selection came from %1$s, which is not a GATT link, so the run cannot be started here.</string>
-    <string name="copy_206">HACK DEVICE connects, enumerates every service and characteristic, and reads each characteristic that exposes READ.</string>
+    <string name="copy_205">The authorized pass is BLE-only: this selection came from %1$s, which is not a GATT link, so the run cannot be started here.</string>
+    <string name="copy_206">The authorized pass connects, enumerates every service and characteristic, and reads each characteristic that exposes READ.</string>
     <string name="copy_207">ENABLE</string>
     <string name="copy_208">DISABLE</string>
     <string name="copy_209">%1$s NOTIFICATIONS %2$s</string>
@@ -225,8 +225,7 @@ Link: %3$s</string>
     <string name="copy_214">NOTIFY</string>
     <string name="copy_215">(unnamed device)</string>
 
-    <string name="audio_summary">Media (A2DP): %1$s
-Call audio (SCO): %2$s</string>
+    <string name="audio_summary">Media (A2DP): %1$s\nCall audio (SCO): %2$s</string>
     <string name="audio_not_connected">not connected</string>
     <string name="audio_route_present">Android currently has a Bluetooth audio route, so the test tone is offered to it first. If it stays silent, check media volume.</string>
     <string name="audio_route_absent">Android has no Bluetooth audio route yet. Pair the earbuds in Android Settings › Bluetooth (not only in this app), then reopen this screen.</string>
@@ -391,4 +390,11 @@ Call audio (SCO): %2$s</string>
         <item quantity="other">%1$d writable characteristics observed.</item>
     </plurals>
     <string name="audit_no_device">NO DEVICE SELECTED</string>
+    <string name="ai_hack_action">RUN AUTHORIZED AI HACK</string>
+    <string name="ai_hack_note">The assistant connects, enumerates every GATT service and characteristic, then reads every READ value. It cannot bypass pairing, guess credentials, or write.</string>
+    <string name="ai_hack_ble_only">AI HACK is BLE-only. Select a device from the BLE scanner first.</string>
+    <string name="answer_hack_results">AI HACK RESULTS\n%1$s</string>
+    <string name="ai_explain_hack">EXPLAIN HACK RESULTS</string>
+    <string name="ai_explain_hack_query">Explain the AI hack results</string>
+    <string name="ai_hack_dialog_title">AI HACK · %1$s</string>
 </resources>
