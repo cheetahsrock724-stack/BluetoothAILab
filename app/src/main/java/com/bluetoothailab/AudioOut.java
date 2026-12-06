@@ -8,6 +8,7 @@ import android.media.AudioDeviceInfo;
 import android.media.AudioFormat;
 import android.media.AudioManager;
 import android.media.AudioRouting;
+import android.media.MediaRouter;
 import android.media.AudioTrack;
 import android.os.Build;
 
@@ -116,7 +117,7 @@ final class AudioOut {
                             .setSampleRate(TonePlayer.SAMPLE_RATE)
                             .setChannelMask(AudioFormat.CHANNEL_OUT_MONO)
                             .build())
-                    .setTransferMode(AudioTrack.MODE_STATIC)
+                    .setTransferMode(AudioTrack.MODE_STREAM)
                     .setBufferSizeInBytes(bufferBytes)
                     .build();
             return new Track() {
@@ -325,6 +326,7 @@ final class AudioOut {
         int focus = requestFocus(manager);
         int previousMode = manager == null ? AudioManager.MODE_NORMAL : manager.getMode();
         RouteProvider routes = routeProvider != null ? routeProvider : new ManagerRoutes(manager);
+        MediaRouter.RouteInfo previousRoute = selectBluetoothMediaRoute(trace);
         try {
             AudioDeviceInfo media = routes.media(target);
             Attempt mediaAttempt = media == null ? Attempt.skipped()
@@ -407,8 +409,62 @@ final class AudioOut {
             trace.finalRoute(where + volume(manager));
             return trace.finalRoute();
         } finally {
+            restoreMediaRoute(previousRoute);
             abandonFocus(manager, focus);
             restoreMode(manager, previousMode);
+        }
+    }
+
+    /**
+     * The platform MediaRouter owns the system media route. Selecting its Bluetooth A2DP route is
+     * the part that works on phones that ignore AudioTrack.setPreferredDevice().
+     */
+    @TargetApi(24)
+    @SuppressWarnings("deprecation")
+    private MediaRouter.RouteInfo selectBluetoothMediaRoute(ToneTrace trace) {
+        if (context == null || Build.VERSION.SDK_INT < 24) {
+            return null;
+        }
+        try {
+            MediaRouter router = (MediaRouter) context.getSystemService(Context.MEDIA_ROUTER_SERVICE);
+            if (router == null) {
+                return null;
+            }
+            MediaRouter.RouteInfo previous =
+                    router.getSelectedRoute(MediaRouter.ROUTE_TYPE_LIVE_AUDIO);
+            MediaRouter.RouteInfo bluetooth = null;
+            for (int i = 0; i < router.getRouteCount(); i++) {
+                MediaRouter.RouteInfo route = router.getRouteAt(i);
+                if (route.getDeviceType() == MediaRouter.RouteInfo.DEVICE_TYPE_BLUETOOTH) {
+                    bluetooth = route;
+                    break;
+                }
+            }
+            if (bluetooth != null && bluetooth != previous) {
+                router.selectRoute(MediaRouter.ROUTE_TYPE_LIVE_AUDIO, bluetooth);
+                Thread.sleep(300);
+                trace.attempt("Android system music route", "Bluetooth selected");
+            }
+            return previous;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return null;
+        } catch (RuntimeException e) {
+            return null;
+        }
+    }
+
+    @SuppressWarnings("deprecation")
+    private void restoreMediaRoute(MediaRouter.RouteInfo previous) {
+        if (context == null || previous == null) {
+            return;
+        }
+        try {
+            MediaRouter router = (MediaRouter) context.getSystemService(Context.MEDIA_ROUTER_SERVICE);
+            if (router != null) {
+                router.selectRoute(MediaRouter.ROUTE_TYPE_LIVE_AUDIO, previous);
+            }
+        } catch (RuntimeException ignored) {
         }
     }
 
