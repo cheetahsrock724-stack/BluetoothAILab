@@ -53,7 +53,33 @@ public class UiRenderTest {
         addFakeBleDevice(activity, "A4:CF:12:34:56:78", "BtAILab Buds", -54, "0000180f-0000-1000-8000-00805f9b34fb, 0000110b-0000-1000-8000-00805f9b34fb");
         addFakeBleDevice(activity, "7C:2A:31:0B:9E:41", "(name not advertised)", -88, "0000fe9f-0000-1000-8000-00805f9b34fb");
         renderPage(activity, "BLE Scanner", "12-scanner-rows");
+        assertOnlyAudioCardsOfferATone(activity);
+        // Taller than a phone so the whole result card, including its tone action, is visible.
+        renderPage(activity, "BLE Scanner", "17-scanner-tone-action", 1080, 3300);
         renderPage(activity, "ESP32 Controller", "11-esp32");
+    }
+
+    /** Only the card whose advertised services mark it as audio offers its own tone action. */
+    private void assertOnlyAudioCardsOfferATone(MainActivity activity) throws Exception {
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField("bleListHost");
+        field.setAccessible(true);
+        View list = (View) field.get(activity);
+        assertEquals(1, countToneButtons(list));
+    }
+
+    private int countToneButtons(View view) {
+        int count = 0;
+        if (view instanceof android.widget.Button
+                && "PLAY TEST TONE".contentEquals(((android.widget.Button) view).getText())) {
+            count++;
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                count += countToneButtons(group.getChildAt(i));
+            }
+        }
+        return count;
     }
 
     /**
