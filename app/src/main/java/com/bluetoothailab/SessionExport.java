@@ -4,6 +4,7 @@ import java.text.SimpleDateFormat;
 import java.util.Date;
 import java.util.List;
 import java.util.Locale;
+import java.util.TimeZone;
 
 /**
  * Builds the flattened session CSV: a single header, one row per observed device, notification and
@@ -16,7 +17,7 @@ public final class SessionExport {
     public static final String CSV_HEADER = "record_type,source,name,address,rssi_dbm,advertised_services,"
             + "last_seen,time,message,characteristic_uuid,value_hex";
 
-    /** The device columns of a CSV row. The timestamp is pre-formatted, so output is timezone independent. */
+    /** The device columns of a CSV row. The timestamp is pre-formatted and carries its own offset. */
     public static final class Device {
         public final String source;
         public final String name;
@@ -116,8 +117,19 @@ public final class SessionExport {
         return split < 0 ? new String[]{"", entry} : new String[]{entry.substring(0, split), entry.substring(split + 2)};
     }
 
-    /** ISO-8601 local timestamp used for a device's "last seen" value. */
+    /**
+     * ISO-8601 timestamp in the device's time zone with the UTC offset in effect at that instant,
+     * for example {@code 2026-12-06T09:30:00+01:00}, or {@code ...Z} for UTC. Without the offset a
+     * session could not be placed in time once the file left the phone that recorded it.
+     */
     public static String iso(long time) {
-        return new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new Date(time));
+        String local = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US).format(new Date(time));
+        int offsetMinutes = TimeZone.getDefault().getOffset(time) / 60000;
+        if (offsetMinutes == 0) {
+            return local + "Z";
+        }
+        int minutes = Math.abs(offsetMinutes);
+        return local + (offsetMinutes < 0 ? "-" : "+")
+                + String.format(Locale.US, "%02d:%02d", minutes / 60, minutes % 60);
     }
 }

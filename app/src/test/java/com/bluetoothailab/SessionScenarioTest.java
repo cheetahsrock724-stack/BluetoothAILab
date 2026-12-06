@@ -37,7 +37,7 @@ public class SessionScenarioTest {
 
     private static final String PACKAGE = "com.bluetoothailab";
     private static final String VERSION = "1.0.0";
-    private static final String EXPORTED_AT = "2026-12-06T09:40:00";
+    private static final String EXPORTED_AT = "2026-12-06T09:40:00Z";
     private static final String DEVICE_NAME = "BluetoothAILab-ESP32";
     private static final String ADDRESS = "A4:CF:12:34:56:78";
     private static final String SERVICE = "6b1d0000-9a4f-4d1c-8a3e-2f7c5d6e8b01";
@@ -67,7 +67,7 @@ public class SessionScenarioTest {
         String expectedCsv =
                 SessionExport.CSV_HEADER + "\n"
                         + "device,BLE," + DEVICE_NAME + "," + ADDRESS + ",-52," + SERVICE
-                        + ",2026-12-06T09:34:00,,,,\n"
+                        + ",2026-12-06T09:34:00Z,,,,\n"
                         + "notification,notify," + DEVICE_NAME + "," + ADDRESS + ",,,,09:35:00,,"
                         + STATE_CHAR + ",4C 45 44 20 4F 4E\n"
                         + "log,,,,,,,09:30:00,GATT connected; requesting MTU.,,\n"
@@ -94,7 +94,7 @@ public class SessionScenarioTest {
                         + "  \"devices\": [\n"
                         + "    {\"source\": \"BLE\", \"name\": \"" + DEVICE_NAME + "\", \"address\": \""
                         + ADDRESS + "\", \"rssiDbm\": -52, \"advertisedServices\": [\"" + SERVICE
-                        + "\"], \"lastSeen\": \"2026-12-06T09:34:00\"}\n"
+                        + "\"], \"lastSeen\": \"2026-12-06T09:34:00Z\"}\n"
                         + "  ],\n"
                         + "  \"activityLog\": [\n"
                         + "    {\"time\": \"09:30:00\", \"message\": \"GATT connected; requesting MTU.\"},\n"
@@ -111,7 +111,7 @@ public class SessionScenarioTest {
                         + "    {\"time\": \"09:30:10\", \"message\": \"GATT subscribe 6b1d0002 complete: descriptor written\"}\n"
                         + "  ],\n"
                         + "  \"notifications\": [\n"
-                        + "    {\"time\": \"2026-12-06T09:35:00\", \"characteristic\": \"" + STATE_CHAR
+                        + "    {\"time\": \"2026-12-06T09:35:00Z\", \"characteristic\": \"" + STATE_CHAR
                         + "\", \"type\": \"notify\", \"valueHex\": \"4C 45 44 20 4F 4E\", \"length\": 6}\n"
                         + "  ]\n"
                         + "}\n";
