@@ -11,24 +11,25 @@ import android.text.style.TypefaceSpan;
 import android.widget.TextView;
 
 /**
- * One visual language for every screen: a deep navy surface stack, one cyan accent, hairline
- * strokes, rounded cards, and letter-spaced micro-labels. Programmatic because the whole app is,
- * so the tokens live here instead of in XML styles the code never inflates.
+ * Shared visual language for the lab: near-black canvas, charcoal instrument panels, cyan and
+ * electric-blue accents, restrained corners and thin strokes. Programmatic like the rest of the app.
  */
 final class Ui {
 
-    static final int BG = 0xff060a10;
-    static final int BG_ALT = 0xff0a131b;
-    static final int SURFACE = 0xff0d1721;
-    static final int RAISED = 0xff122130;
-    static final int STROKE = 0xff1e3142;
-    static final int TEXT = 0xffe6f2f8;
-    static final int MUTED = 0xff8ba3b4;
-    static final int ACCENT = 0xff2ae2f2;
-    static final int MAGENTA = 0xffff3d7f;
-    static final int OK = 0xff3ee08c;
+    static final int BG = 0xff080b10;
+    static final int BG_ALT = 0xff0a0f15;
+    static final int SURFACE = 0xff0e141b;
+    static final int RAISED = 0xff131c25;
+    static final int STROKE = 0xff1d2a36;
+    static final int TEXT = 0xffe9f2f6;
+    static final int MUTED = 0xff7f93a3;
+    static final int ACCENT = 0xff22d3ee;
+    static final int BLUE = 0xff3b82f6;
+    static final int MAGENTA = 0xfffb7185;
+    static final int OK = 0xff34d399;
+    static final int WARN = 0xfffbbf24;
 
-    static final Typeface TITLE = Typeface.create("sans-serif-medium", Typeface.BOLD);
+    static final Typeface TITLE = Typeface.create("sans-serif-medium", Typeface.NORMAL);
     static final Typeface MONO = Typeface.MONOSPACE;
 
     private Ui() {
@@ -38,11 +39,9 @@ final class Ui {
         return (int) (value * context.getResources().getDisplayMetrics().density + .5f);
     }
 
-    /** A hairline-tinted vertical gradient so the page has depth rather than a flat fill. */
+    /** Flat near-black canvas; no decorative gradient behind the instruments. */
     static GradientDrawable backdrop(Context context) {
-        GradientDrawable d = new GradientDrawable(GradientDrawable.Orientation.TOP_BOTTOM,
-                new int[] {BG, BG_ALT});
-        return d;
+        return rounded(BG, 0, 0, 0);
     }
 
     static GradientDrawable rounded(int fill, int radiusPx, int strokePx, int strokeColor) {
@@ -55,32 +54,51 @@ final class Ui {
         return d;
     }
 
+    /** Instrument panel with a thin machined edge. */
     static GradientDrawable card(Context context) {
-        return rounded(SURFACE, dp(context, 18), Math.max(1, dp(context, 1)), STROKE);
+        return rounded(SURFACE, dp(context, 10), Math.max(1, dp(context, 1)), STROKE);
+    }
+
+    static GradientDrawable raised(Context context) {
+        return rounded(RAISED, dp(context, 10), Math.max(1, dp(context, 1)), STROKE);
     }
 
     static RippleDrawable cardTappable(Context context) {
-        return ripple(context, SURFACE, dp(context, 18), STROKE);
+        return ripple(context, SURFACE, dp(context, 10), STROKE);
+    }
+
+    /** A cyan edge for the selected instrument, not a filled block. */
+    static GradientDrawable selectedCard(Context context) {
+        return rounded(SURFACE, dp(context, 10), Math.max(1, dp(context, 1)), ACCENT & 0x99ffffff);
+    }
+
+    static GradientDrawable iconTile(Context context, int color) {
+        return rounded(RAISED, dp(context, 8), Math.max(1, dp(context, 1)),
+                (color & 0x00ffffff) | 0x55000000);
     }
 
     static RippleDrawable button(Context context) {
-        return ripple(context, RAISED, dp(context, 14), STROKE);
+        return ripple(context, RAISED, dp(context, 8), STROKE);
     }
 
-    /** The filled treatment for the one action a screen exists for, so it is not just another row. */
+    /** One filled action per surface, in electric cyan. */
     static RippleDrawable filledButton(Context context) {
-        return ripple(context, ACCENT, dp(context, 14), ACCENT);
+        return ripple(context, ACCENT, dp(context, 8), 0x00000000);
+    }
+
+    static RippleDrawable blueButton(Context context) {
+        return ripple(context, BLUE, dp(context, 8), 0x00000000);
     }
 
     static RippleDrawable ripple(Context context, int fill, int radiusPx, int strokeColor) {
         return new RippleDrawable(ColorStateList.valueOf((ACCENT & 0x00ffffff) | 0x33000000),
-                rounded(fill, radiusPx, Math.max(1, dp(context, 1)), strokeColor), null);
+                rounded(fill, radiusPx, strokeColor == 0 ? 0 : Math.max(1, dp(context, 1)), strokeColor), null);
     }
 
-    /** A soft tinted chip: accent text on a 10% wash of the same colour with a 33% stroke. */
+    /** Compact status chip: 10% wash and a 40% edge of the same hue. */
     static GradientDrawable chip(int color, int radiusPx) {
         int base = color & 0x00ffffff;
-        return rounded(base | 0x1a000000, radiusPx, 1, base | 0x55000000);
+        return rounded(base | 0x1a000000, radiusPx, 1, base | 0x66000000);
     }
 
     /** A transparent-to-surface fade, marking the edge of a horizontally scrollable row. */
@@ -90,21 +108,18 @@ final class Ui {
     }
 
     static GradientDrawable outline(Context context, int strokeColor) {
-        return rounded(SURFACE, dp(context, 20), Math.max(1, dp(context, 1)), strokeColor);
+        return rounded(SURFACE, dp(context, 10), Math.max(1, dp(context, 1)), strokeColor);
     }
 
     static TextView label(Context context, String text, int color, float size, float letterSpacing,
-            boolean bold) {
+            boolean medium) {
         TextView t = new TextView(context);
         t.setText(text);
-        t.setTextSize(size);
+        t.setTextSize(Math.max(10f, size));
         t.setTextColor(color);
-        if (letterSpacing != 0f) {
-            t.setLetterSpacing(letterSpacing);
-        }
-        if (bold) {
-            t.setTypeface(TITLE);
-        }
+        t.setLetterSpacing(letterSpacing);
+        t.setTypeface(medium ? TITLE : Typeface.create("sans-serif", Typeface.NORMAL));
+        t.setIncludeFontPadding(false);
         return t;
     }
 

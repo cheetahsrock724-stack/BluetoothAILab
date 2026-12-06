@@ -1,26 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="nav_dashboard">INICIO</string>
-    <string name="nav_scanner">ESCÁNER BLE</string>
     <string name="nav_classic">CLÁSICO</string>
     <string name="nav_inspector">INSPECTOR</string>
     <string name="nav_panel">PANEL</string>
     <string name="nav_esp32">ESP32</string>
     <string name="nav_assistant">ASISTENTE</string>
     <string name="nav_log">REGISTRO</string>
-    <string name="nav_settings">AJUSTES</string>
 
-    <string name="heading_dashboard">PANEL DE CAMPO</string>
-    <string name="heading_scanner">ESCÁNER BLE</string>
-    <string name="heading_classic">BLUETOOTH CLÁSICO</string>
-    <string name="heading_inspector">INSPECTOR DE DISPOSITIVOS</string>
     <string name="heading_panel">PANEL DEL DISPOSITIVO</string>
     <string name="heading_esp32">CONTROLADOR ESP32</string>
     <string name="heading_assistant">ASISTENTE LOCAL</string>
     <string name="heading_log">REGISTRO DE ACTIVIDAD</string>
-    <string name="heading_settings">AJUSTES Y PERMISOS</string>
 
-    <string name="cd_nav_open">Abrir %1$s</string>
     <string name="cd_status">Estado: %1$s</string>
     <string name="cd_device">%1$s, %2$s, señal %3$s</string>
 
@@ -49,7 +40,6 @@
     <string name="action_stream">GUARDAR FLUJO DE NOTIFICACIONES…</string>
     <string name="action_sample_rssi">MEDIR RSSI CONECTADO</string>
     <string name="action_set_up">CONFIGURAR BLUETOOTH</string>
-<string name="copy_001">Observa el tráfico Bluetooth cercano con el hardware de este teléfono. Ningún dispositivo se conecta salvo que lo elijas.</string>
 <string name="copy_002">SIN ADAPTADOR BLUETOOTH</string>
 <string name="copy_003">Este teléfono no tiene adaptador Bluetooth, así que el escaneo y GATT no están disponibles.</string>
 <string name="copy_004">SE NECESITA ACCESO A BLUETOOTH</string>
@@ -57,17 +47,9 @@
 <string name="copy_006">Android 6–11 solo devuelve resultados de escaneo BLE y Classic con la ubicación activada. Actívala en los ajustes de Android y vuelve a escanear.</string>
 <string name="copy_007">ABRIR AJUSTES DE UBICACIÓN</string>
 <string name="copy_008">AURICULARES / ALTAVOZ</string>
-<string name="copy_009">PRUEBA DE SONIDO</string>
-<string name="copy_010">Reproduce el tono para oír a dónde envía Android el audio. Elige unos auriculares o un altavoz en un escáner para usar la ruta del dispositivo.</string>
-<string name="copy_011">INSPECCIONAR DISPOSITIVO</string>
 <string name="copy_012">Seguridad: solo descubrimiento pasivo e inspección GATT autorizada por el usuario. Sin inhibición, elusión, suplantación ni ataques de credenciales.</string>
 <string name="copy_013">VISTOS RECIENTEMENTE</string>
-<string name="copy_014">Se recuerda solo en este teléfono; no se sube nada. Toca un dispositivo para elegirlo o desactiva esto en Ajustes.</string>
-<string name="copy_015">Anuncios LE en vivo de BluetoothLeScanner, los más fuertes primero. Un anuncio puede no incluir nombre ni UUID de servicio; Android puede ocultar direcciones en algunas versiones. Mantén pulsada una tarjeta para copiarla o fijarla.</string>
-<string name="copy_016">BORRAR RESULTADOS</string>
 <string name="copy_017">Buscar nombre o dirección…</string>
-<string name="copy_018">OCULTAR SIN NOMBRE: SÍ</string>
-<string name="copy_019">OCULTAR SIN NOMBRE: NO</string>
 <string name="copy_020">AÚN NO HAY RESULTADOS</string>
 <string name="copy_021">SIN COINCIDENCIAS</string>
 <string name="copy_022">Inicia un escaneo y mantén esta pantalla abierta. Un dispositivo que no se anuncia no puede aparecer, y Android puede ocultar nombres o direcciones. Los resultados llegan según se emiten.</string>
@@ -75,7 +57,6 @@
 <string name="copy_024">Copiar detalles</string>
 <string name="copy_025">Fijar dispositivo</string>
 <string name="copy_026">Dejar de fijar</string>
-<string name="copy_027">Descubrimiento del adaptador Android (no anuncios BLE). Los dispositivos vinculados se listan aparte de los recién descubiertos. El descubrimiento Classic puede tardar unos 12 segundos.</string>
 <string name="copy_028">Este teléfono no tiene adaptador Bluetooth, así que el descubrimiento Classic no puede ejecutarse.</string>
 <string name="copy_029">PERMISO NECESARIO</string>
 <string name="copy_030">Android solo devuelve resultados de descubrimiento Classic a una app con acceso a Dispositivos cercanos. Concédelo y vuelve a iniciar el descubrimiento.</string>
@@ -83,13 +64,10 @@
 <string name="copy_032">DISPOSITIVOS VINCULADOS</string>
 <string name="copy_033">DESCUBIERTOS AHORA</string>
 <string name="copy_034">No se han descubierto dispositivos Classic nuevos en esta sesión.</string>
-<string name="copy_035">Elige primero un dispositivo observado o vinculado en un escáner. La app nunca se conecta automáticamente.</string>
-<string name="copy_036">CÓMO EMPEZAR</string>
 <string name="copy_037">1 · Escanea dispositivos BLE o Classic.
 2 · Toca un resultado para elegirlo.
 3 · Reproduce el tono si son auriculares o un altavoz.</string>
 <string name="copy_038">IR AL ESCÁNER BLE</string>
-<string name="copy_039">IR AL ESCÁNER CLÁSICO</string>
 <string name="copy_040">ACTUALIZAR CACHÉ GATT</string>
 <string name="copy_041">CALIDAD DEL ENLACE</string>
 <string name="copy_042">VINCULAR DISPOSITIVO</string>
@@ -194,14 +172,6 @@ Bytes: %3$s
 <string name="copy_137">Guardar archivo JSON…</string>
 <string name="copy_138">Compartir CSV como texto</string>
 <string name="copy_139">Compartir JSON como texto</string>
-<string name="copy_140">BLE OBSERVADOS</string>
-<string name="copy_141">CLASSIC OBSERVADOS</string>
-<string name="copy_142">INICIAR ESCANEO BLE</string>
-<string name="copy_143">DETENER ESCANEO BLE</string>
-<string name="copy_144">DETENER ESCANEO</string>
-<string name="copy_145">INICIAR / REINICIAR ESCANEO</string>
-<string name="copy_146">INICIAR DESCUBRIMIENTO</string>
-<string name="copy_147">DETENER DESCUBRIMIENTO</string>
 <string name="copy_148">SEÑAL</string>
 <string name="copy_149">NOMBRE</string>
 <string name="copy_150">VISTO</string>
@@ -211,7 +181,6 @@ Bytes: %3$s
     <string name="copy_155">MODERADA</string>
     <string name="copy_156">DÉBIL</string>
     <string name="copy_157">SIN MEDIR</string>
-    <string name="copy_158">visto %1$s</string>
     <string name="copy_159">VINCULADO</string>
     <string name="copy_160">VINCULANDO…</string>
     <string name="copy_161">NO VINCULADO</string>
@@ -311,11 +280,40 @@ Audio de llamadas (SCO): %2$s</string>
     <string name="answer_led_label">led</string>
     <string name="answer_sensor_label">sensor</string>
     <string name="answer_comms_label">comunic</string>
-    <string name="header_subtitle">INSPECCIÓN PASIVA · SOLO LOCAL</string>
     <string name="state_scanning">ESCANEANDO</string>
     <string name="state_connected">CONECTADO</string>
     <string name="state_not_connected">NO CONECTADO</string>
     <string name="state_connecting">CONECTANDO</string>
     <string name="state_ready">LISTO</string>
     <string name="build_stamp">COMPILACIÓN %1$s · %2$s</string>
+    <string name="lab_subtitle">LABORATORIO DE CIBERSEGURIDAD</string>
+    <string name="tab_dashboard">PANEL</string>
+    <string name="tab_scanner">ESCÁNER</string>
+    <string name="tab_devices">DISPOSITIVOS</string>
+    <string name="tab_settings">AJUSTES</string>
+    <string name="scan_live">RADAR EN VIVO</string>
+    <string name="scan_active">ESCANEANDO</string>
+    <string name="scan_idle">EN ESPERA</string>
+    <string name="scan_time">TIEMPO</string>
+    <string name="scan_devices">DISPOSITIVOS</string>
+    <string name="scan_classic">CLÁSICO</string>
+    <string name="scan_filter">FRECUENCIA</string>
+    <string name="quick_access">ACCESO RÁPIDO</string>
+    <string name="action_open_scanner">ABRIR ESCÁNER</string>
+    <string name="device_details">DETALLES DEL DISPOSITIVO</string>
+    <string name="device_none">Ningún dispositivo seleccionado</string>
+    <string name="device_none_body">Escanea y toca la tarjeta de un dispositivo para inspeccionar su superficie GATT, señal y controles.</string>
+    <string name="tools_title">HERRAMIENTAS</string>
+    <string name="tools_note">Consolas avanzadas para el dispositivo seleccionado o conectado.</string>
+    <string name="system_title">SISTEMA</string>
+    <string name="dashboard_title">CUBIERTA DE CONTROL</string>
+    <string name="pin_badge">FIJADO</string>
+    <string name="connected_badge">CONECTADO</string>
+    <string name="type_ble">BLE</string>
+    <string name="type_classic">CLÁSICO</string>
+    <string name="action_clear">LIMPIAR</string>
+    <string name="action_hide_unnamed">OCULTAR SIN NOMBRE</string>
+    <string name="scan_start">INICIAR</string>
+    <string name="scan_stop">DETENER</string>
+    <string name="scan_mix">%1$d / %2$d</string>
 </resources>

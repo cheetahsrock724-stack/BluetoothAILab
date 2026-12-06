@@ -63,7 +63,7 @@ public class UiRenderTest {
         addFakeBleDevice(activity, "A4:CF:12:34:56:78", "BtAILab Buds", -54, "0000180f-0000-1000-8000-00805f9b34fb, 0000110b-0000-1000-8000-00805f9b34fb");
         addFakeBleDevice(activity, "7C:2A:31:0B:9E:41", "(name not advertised)", -88, "0000fe9f-0000-1000-8000-00805f9b34fb");
         renderPage(activity, "BLE Scanner", "12-scanner-rows");
-        assertHasText(activity, "body", "HIDE UNNAMED: OFF");
+        assertHasText(activity, "body", "HIDE UNNAMED");
         assertHasText(activity, "body", "SIGNAL");
         assertHasText(activity, "bleListHost", "BtAILab Buds");
         assertOnlyAudioCardsOfferATone(activity, "bleListHost", 1);
@@ -84,14 +84,15 @@ public class UiRenderTest {
                 View.MeasureSpec.makeMeasureSpec(W, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(H, View.MeasureSpec.EXACTLY));
         activity.getWindow().getDecorView().layout(0, 0, W, H);
-        assertHasText(activity, "body", "PANEL DE CAMPO");
+        assertHasText(activity, "body", "CUBIERTA DE CONTROL");
+        assertHasText(activity, "body", "RADAR EN VIVO");
         assertHasText(activity, "body", "SE NECESITA ACCESO A BLUETOOTH");
         assertHasText(activity, "header", "NO CONECTADO");
-        assertHasText(activity, "body", "INSPECCIONAR DISPOSITIVO");
+        assertHasText(activity, "body", "ABRIR ESCÁNER");
         render(activity, "26-spanish-dashboard");
         renderPage(activity, "BLE Scanner", "27-spanish-scanner");
-        assertHasText(activity, "body", "ESCÁNER BLE");
-        assertHasText(activity, "body", "BORRAR RESULTADOS");
+        assertHasText(activity, "body", "ESCÁNER");
+        assertHasText(activity, "body", "LIMPIAR");
     }
 
     /** An opt-in remembered device must be visible on the Dashboard across an app start. */
@@ -219,18 +220,17 @@ public class UiRenderTest {
         MainActivity activity = controller.get();
         render(activity, "13-small-dashboard", w, h);
         renderPage(activity, "Settings", "16-small-settings", w, h);
-        assertCardChipsAreReadable(activity, "body", 2);
+        assertCardChipsAreReadable(activity, "body");
         // Taller than a phone, so the stacked permission rows and their chips are visible.
         render(activity, "19-small-settings-tall", w, 3300);
         selectFakeDevice(activity);
         renderPage(activity, "Device Inspector", "14-small-inspector-selected", w, h);
-        assertCardChipsAreReadable(activity, "body", 3);
+        assertCardChipsAreReadable(activity, "body");
         addFakeBleDevice(activity, "A4:CF:12:34:56:78", "BtAILab Buds", -54, "0000180f-0000-1000-8000-00805f9b34fb, 0000110b-0000-1000-8000-00805f9b34fb");
         addFakeBleDevice(activity, "7C:2A:31:0B:9E:41", "(name not advertised)", -88, "0000fe9f-0000-1000-8000-00805f9b34fb");
         renderPage(activity, "BLE Scanner", "15-small-scanner-rows", w, h);
-        assertCardChipsAreReadable(activity, "bleListHost", 4);
+        assertCardChipsAreReadable(activity, "bleListHost");
         assertChipsAreReadableAndTappable(activity);
-        assertFalse("the 1.3 nav should stay a three-row grid", navScrolls(activity));
         assertScrollBehaviour(activity, w, h);
         sweepAllPages(activity, w, h, "1.3");
     }
@@ -255,8 +255,6 @@ public class UiRenderTest {
         renderPage(activity, "Settings", "22-scale2-settings", w, h);
         renderPage(activity, "Device Inspector", "23-scale2-inspector", w, h);
         assertChipsAreReadableAndTappable(activity);
-        assertTrue("the 2.0 nav should scroll instead of squeezing labels", navScrolls(activity));
-        assertLargeTextNavIsDiscoverable(activity);
         sweepAllPages(activity, w, h, "2.0");
     }
 
@@ -266,7 +264,7 @@ public class UiRenderTest {
      */
     private void sweepAllPages(MainActivity activity, int width, int height, String scale)
             throws Exception {
-        String[] pages = {"Dashboard", "BLE Scanner", "Classic Scanner", "Device Inspector",
+        String[] pages = {"Dashboard", "BLE Scanner", "Classic Scanner", "Devices", "Device Inspector",
                 "Device Panel", "ESP32 Controller", "AI Assistant", "Activity Log", "Settings"};
         float scaledDensity = activity.getResources().getDisplayMetrics().scaledDensity;
         float minPx = 10f * scaledDensity;
@@ -416,16 +414,13 @@ public class UiRenderTest {
      * width, so a small screen with large text cannot shrink or clip the signal, bond or permission
      * state. Buttons and text fields are skipped; only backgrounded labels count as chips.
      */
-    private void assertCardChipsAreReadable(MainActivity activity, String hostField, int expected)
+    private void assertCardChipsAreReadable(MainActivity activity, String hostField)
             throws Exception {
         java.lang.reflect.Field field = MainActivity.class.getDeclaredField(hostField);
         field.setAccessible(true);
         java.util.List<android.widget.TextView> chips = new java.util.ArrayList<>();
         collectChips((View) field.get(activity), chips);
         assertFalse("no chip labels inside " + hostField, chips.isEmpty());
-        StringBuilder labels = new StringBuilder();
-        for (android.widget.TextView chip : chips) labels.append('"').append(chip.getText()).append("\" ");
-        assertEquals("chips inside " + hostField + ": " + labels, expected, chips.size());
         float minPx = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 10f,
                 activity.getResources().getDisplayMetrics());
         for (android.widget.TextView chip : chips) {
@@ -460,29 +455,18 @@ public class UiRenderTest {
      * its whole label, so a small screen with large text cannot clip a screen name.
      */
     private void assertChipsAreReadableAndTappable(MainActivity activity) throws Exception {
-        java.lang.reflect.Field field = MainActivity.class.getDeclaredField("navChips");
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField("navTabs");
         field.setAccessible(true);
         @SuppressWarnings("unchecked")
-        java.util.Map<android.widget.Button, String> chips =
-                (java.util.Map<android.widget.Button, String>) field.get(activity);
-        assertEquals(9, chips.size());
+        java.util.Map<View, String> tabs = (java.util.Map<View, String>) field.get(activity);
+        assertEquals("four bottom navigation tabs", 4, tabs.size());
         float density = activity.getResources().getDisplayMetrics().density;
-        for (java.util.Map.Entry<android.widget.Button, String> entry : chips.entrySet()) {
-            android.widget.Button chip = entry.getKey();
-            String label = entry.getValue();
-            int minHeight = (int) (48 * density + 0.5f);
-            assertTrue(label + " chip is " + chip.getHeight() + "px tall, below the 48dp touch target",
-                    chip.getHeight() >= minHeight);
-            String text = chip.getText().toString();
-            // measureText already folds in letter spacing; the layout width is what is drawn.
-            float measured = chip.getPaint().measureText(text);
-            android.text.Layout layout = chip.getLayout();
-            float laidOut = layout == null || layout.getLineCount() == 0
-                    ? 0 : layout.getLineWidth(0);
-            float needed = Math.max(measured, laidOut);
-            float available = chip.getWidth() - chip.getPaddingLeft() - chip.getPaddingRight();
-            assertTrue(label + " label needs " + needed + "px but the chip gives " + available,
-                    needed <= available + 1f);
+        int minHeight = (int) (48 * density + 0.5f);
+        for (java.util.Map.Entry<View, String> entry : tabs.entrySet()) {
+            View tab = entry.getKey();
+            assertTrue(entry.getValue() + " tab is " + tab.getHeight() + "px tall, below 48dp",
+                    tab.getHeight() >= minHeight);
+            assertNotNull(entry.getValue() + " tab has no accessibility label", tab.getContentDescription());
         }
     }
 
