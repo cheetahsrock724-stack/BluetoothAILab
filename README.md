@@ -113,7 +113,7 @@ Then, in the app: open **BLE Scanner**, scan, select `BluetoothAILab-ESP32`, and
 - Classic discovery is implemented; Classic profile/RFCOMM communication is not. GATT inspection and ESP32 control apply to BLE peripherals only.
 - Notification activation uses the standard Client Characteristic Configuration Descriptor (CCCD). Vendor-specific subscription flows are not inferred.
 - The app assumes no ESP32 UUIDs, payloads or commands and only offers what the connected peripheral actually exposes. The optional sketch under `esp32/` documents one example contract, but that firmware is yours to flash and is not part of the app.
-- Scanner rows and the live activity log are held in memory for the current app process. SAVE SESSION in the Activity Log stores a finished session (its CSV and JSON exports plus a one-line summary) in app-private storage; saved sessions are listed there for re-export and survive the app being closed, but nothing is uploaded and nothing is stored unless you save.
+- Scanner rows and the live activity log are held in memory for the current app process; the log keeps the newest 300 lines and the notification history the newest 200 values, so a characteristic that streams data cannot grow either without limit. SAVE SESSION in the Activity Log stores a finished session (its CSV and JSON exports plus a one-line summary) in app-private storage; saved sessions are listed there for re-export and survive the app being closed, but nothing is uploaded and nothing is stored unless you save.
 
 ## Safety
 

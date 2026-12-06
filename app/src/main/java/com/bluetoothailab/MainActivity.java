@@ -70,7 +70,7 @@ public class MainActivity extends Activity {
     private boolean scanning = false, classicReceiverRegistered = false, askedPermissions = false;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final Map<String, DeviceRow> bleDevices = new LinkedHashMap<>(), classicDevices = new LinkedHashMap<>();
-    private final List<String> activityLog = new ArrayList<>();
+    private final ActivityLog activityLog = new ActivityLog();
     private String page = "Dashboard";
     private DeviceRow selected;
     private BluetoothGatt gatt;
@@ -82,7 +82,6 @@ public class MainActivity extends Activity {
     private DeviceRow connectTarget;
     private final NotificationLog notifications = new NotificationLog();
     private LinearLayout bleListHost;
-    private ScrollView scroller;
     private LinearLayout notificationHost;
     private TextView notificationSummary;
     private boolean refreshPending;
@@ -114,7 +113,7 @@ public class MainActivity extends Activity {
         TextView sub=text("PASSIVE DEVICE INSPECTION · LOCAL ONLY",10,MUTED,true); sub.setLetterSpacing(.08f); header.addView(sub);
         status=text("●  READY · SCANNING OFF",12,CYAN,true); status.setPadding(0,dp(12),0,dp(5)); header.addView(status);
         root.addView(header);
-        ScrollView sc=new ScrollView(this); scroller=sc; body=new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(16),dp(10),dp(16),dp(24)); sc.addView(body); root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
+        ScrollView sc=new ScrollView(this); body=new LinearLayout(this); body.setOrientation(LinearLayout.VERTICAL); body.setPadding(dp(16),dp(10),dp(16),dp(24)); sc.addView(body); root.addView(sc,new LinearLayout.LayoutParams(-1,0,1));
         setContentView(root);
     }
     private void createSession() {
@@ -145,7 +144,7 @@ public class MainActivity extends Activity {
     private Button button(String label){Button b=new Button(this); b.setText(label); b.setTextColor(CYAN); b.setAllCaps(false); b.setBackgroundTintList(android.content.res.ColorStateList.valueOf(PANEL)); return b;}
     private void heading(String s){TextView t=text(s,19,CYAN,true); t.setPadding(0,dp(14),0,dp(7)); body.addView(t);}
     private void note(String s){noteInto(body,s);}
-    private void noteInto(LinearLayout host,String s){TextView t=text(s,13,MUTED,false); t.setLineSpacing(dp(3),1f); t.setPadding(0,dp(4),0,dp(8)); host.addView(t);}
+    private TextView noteInto(LinearLayout host,String s){TextView t=text(s,13,MUTED,false); t.setLineSpacing(dp(3),1f); t.setPadding(0,dp(4),0,dp(8)); host.addView(t); return t;}
     private void addButton(String label,Runnable action){Button b=button(label); b.setOnClickListener(v->action.run()); LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,dp(48)); lp.setMargins(0,dp(4),0,dp(4)); body.addView(b,lp);}
     private void card(String title,String details,Runnable tap){cardInto(body,title,details,tap);}
     private void cardInto(LinearLayout host,String title,String details,Runnable tap){LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(5),0,dp(5));host.addView(cardView(title,details,tap),lp);}
@@ -244,10 +243,10 @@ public class MainActivity extends Activity {
     private void writeValue(BluetoothGattCharacteristic c,byte[] val){int p=c.getProperties();boolean withoutResponse=(p&BluetoothGattCharacteristic.PROPERTY_WRITE_NO_RESPONSE)!=0&&(p&BluetoothGattCharacteristic.PROPERTY_WRITE)==0;if(session.writeCharacteristic(c.getUuid().toString(),val,withoutResponse))log("GATT write sent to "+c.getUuid()+": "+hex(val));}
     private String toggleLabel(BluetoothGattCharacteristic c){return (session.isSubscribed(c.getUuid().toString())?"DISABLE":"ENABLE")+" NOTIFICATIONS "+shortUuid(c.getUuid());}
     private void toggleNotify(BluetoothGattCharacteristic c){String uuid=c.getUuid().toString();if(session.isSubscribed(uuid)){session.unsubscribe(uuid);return;}session.subscribe(uuid,(c.getProperties()&BluetoothGattCharacteristic.PROPERTY_NOTIFY)==0);}
-    private void notificationSection(){heading("NOTIFICATIONS");notificationSummary=text("",12,MUTED,false);notificationSummary.setPadding(0,0,0,dp(4));body.addView(notificationSummary);notificationHost=new LinearLayout(this);notificationHost.setOrientation(LinearLayout.VERTICAL);body.addView(notificationHost);renderNotifications();}
-    private void renderNotifications(){if(notificationHost==null)return;notificationHost.removeAllViews();if(notifications.size()==0){notificationSummary.setText(getString(R.string.notification_empty));return;}updateNotificationSummary();List<NotificationLog.Entry> list=notifications.entries();for(int i=list.size()-1;i>=0&&i>=list.size()-NOTIFICATION_ROWS_SHOWN;i--)notificationHost.addView(notificationCard(list.get(i)));}
-    private void updateNotificationSummary(){if(notificationSummary==null)return;notificationSummary.setText(getResources().getQuantityString(R.plurals.notification_summary,notifications.size(),notifications.size(),NOTIFICATION_ROWS_SHOWN,NotificationLog.MAX_ENTRIES));}
-    private void notificationArrived(){if(notificationHost==null)return;updateNotificationSummary();if(scroller!=null&&scroller.getScrollY()>dp(4))return;notificationHost.addView(notificationCard(notifications.entries().get(notifications.size()-1)),0);while(notificationHost.getChildCount()>NOTIFICATION_ROWS_SHOWN)notificationHost.removeViewAt(notificationHost.getChildCount()-1);}
+    private void notificationSection(){heading("NOTIFICATIONS");notificationSummary=noteInto(body,"");notificationHost=new LinearLayout(this);notificationHost.setOrientation(LinearLayout.VERTICAL);body.addView(notificationHost);renderNotifications();}
+    private void renderNotifications(){if(notificationHost==null)return;notificationHost.removeAllViews();List<NotificationLog.Entry> list=notifications.entries();for(int i=list.size()-1;i>=0&&i>=list.size()-NOTIFICATION_ROWS_SHOWN;i--)notificationHost.addView(notificationCard(list.get(i)));updateNotificationSummary();}
+    private void updateNotificationSummary(){if(notificationSummary==null)return;int count=notifications.size();notificationSummary.setText(count==0?getString(R.string.notification_empty):getResources().getQuantityString(R.plurals.notification_summary,count,count,NOTIFICATION_ROWS_SHOWN,NotificationLog.MAX_ENTRIES));}
+    private void notificationArrived(){if(notificationHost==null)return;updateNotificationSummary();notificationHost.addView(notificationCard(notifications.entries().get(notifications.size()-1)),0);if(notificationHost.getChildCount()>NOTIFICATION_ROWS_SHOWN)notificationHost.removeViewAt(NOTIFICATION_ROWS_SHOWN);}
     private LinearLayout notificationCard(NotificationLog.Entry e){String plain=NotificationLog.text(e.value);return cardView(new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date(e.at))+" · "+e.type()+" · "+shortUuidText(e.characteristicUuid),NotificationLog.hex(e.value)+(plain==null?"":"\n\""+plain+"\"")+"\n"+e.characteristicUuid,null);}
     private String shortUuidText(String uuid){return uuid==null||uuid.length()<8?String.valueOf(uuid):uuid.substring(0,8);}
     private String hex(byte[] b){if(b==null)return "(no value)";StringBuilder s=new StringBuilder();for(byte x:b)s.append(String.format(Locale.US,"%02X ",x));return s.toString().trim();}
@@ -270,7 +269,7 @@ public class MainActivity extends Activity {
         if(saved.isEmpty())note("No saved sessions yet. SAVE SESSION stores this one.");
         for(SessionStore.SavedSession s:saved)card(s.id,s.summary()+"\nTap to re-export",()->reExportSaved(s.id));
         heading("SESSION LOG");
-        for(int i=activityLog.size()-1;i>=0;i--)note(activityLog.get(i));
+        List<String> entries=activityLog.entries();for(int i=entries.size()-1;i>=0;i--)note(entries.get(i));
     }
     private void saveSession(){try{String exportedAt=SessionExport.iso(System.currentTimeMillis());String id=sessionStore.save(exportedAt,allDevices().size(),activityLog.size(),sessionJson(exportedAt),sessionCsv());log("Session saved to app storage as "+id+".");toast("Session saved.");showPage("Activity Log");}catch(Exception e){toast("Save failed: "+e.getMessage());log("Session save failed: "+e.getMessage());}}
     private void reExportSaved(String id){new AlertDialog.Builder(this).setTitle("Re-export saved session").setMessage(id).setItems(new String[]{"Save CSV file…","Save JSON file…","Share CSV as text","Share JSON as text"},(d,which)->exportSaved(id,which)).setNegativeButton("Cancel",null).show();}
@@ -281,13 +280,13 @@ public class MainActivity extends Activity {
     private void writeExport(Uri uri){String content=pendingExport;pendingExport=null;if(content==null){toast("Nothing to export.");return;}try(OutputStream out=getContentResolver().openOutputStream(uri,"wt")){if(out==null)throw new IllegalStateException("no output stream");out.write(content.getBytes(StandardCharsets.UTF_8));toast("Session exported.");log("Session exported to a user-chosen file.");showPage(page);}catch(Exception e){toast("Export failed: "+e.getMessage());log("Export failed: "+e.getMessage());}}
     private String exportFileName(String ext){return "bluetoothailab-session-"+new SimpleDateFormat("yyyyMMdd-HHmmss",Locale.US).format(new Date())+"."+ext;}
     private List<DeviceRow> allDevices(){List<DeviceRow> all=new ArrayList<>(bleDevices.values());all.addAll(classicDevices.values());return all;}
-    private String sessionCsv(){List<SessionExport.Device> rows=new ArrayList<>();for(DeviceRow d:allDevices())rows.add(new SessionExport.Device(d.source,d.name,d.address,d.rssi,d.services,SessionExport.iso(d.seen)));return SessionExport.csv(rows,notificationRowsForCsv(),activityLog);}
+    private String sessionCsv(){List<SessionExport.Device> rows=new ArrayList<>();for(DeviceRow d:allDevices())rows.add(new SessionExport.Device(d.source,d.name,d.address,d.rssi,d.services,SessionExport.iso(d.seen)));return SessionExport.csv(rows,notificationRowsForCsv(),activityLog.entries());}
     private List<SessionExport.Notification> notificationRowsForCsv(){List<SessionExport.Notification> rows=new ArrayList<>();String name=connectTarget==null?"":connectTarget.name;String address=connectTarget==null?"":connectTarget.address;SimpleDateFormat clock=new SimpleDateFormat("HH:mm:ss",Locale.US);for(NotificationLog.Entry e:notifications.entries())rows.add(new SessionExport.Notification(e.type(),name,address,clock.format(new Date(e.at)),e.characteristicUuid,NotificationLog.hex(e.value)));return rows;}
     private String sessionJson(){return sessionJson(SessionExport.iso(System.currentTimeMillis()));}
-    private String sessionJson(String exportedAt){List<SessionJson.Device> devices=new ArrayList<>();for(DeviceRow d:allDevices()){List<String> uuids=new ArrayList<>();if(!d.services.isEmpty())uuids.addAll(Arrays.asList(d.services.split(", ")));devices.add(new SessionJson.Device(d.source,d.name,d.address,d.rssi==0?null:d.rssi,uuids,SessionExport.iso(d.seen)));}List<SessionJson.Notification> notes=new ArrayList<>();for(NotificationLog.Entry e:notifications.entries())notes.add(new SessionJson.Notification(SessionExport.iso(e.at),e.characteristicUuid,e.type(),NotificationLog.hex(e.value),e.value.length));return SessionJson.build(getPackageName(),appVersion(),exportedAt,devices,notes,activityLog);}
+    private String sessionJson(String exportedAt){List<SessionJson.Device> devices=new ArrayList<>();for(DeviceRow d:allDevices()){List<String> uuids=new ArrayList<>();if(!d.services.isEmpty())uuids.addAll(Arrays.asList(d.services.split(", ")));devices.add(new SessionJson.Device(d.source,d.name,d.address,d.rssi==0?null:d.rssi,uuids,SessionExport.iso(d.seen)));}List<SessionJson.Notification> notes=new ArrayList<>();for(NotificationLog.Entry e:notifications.entries())notes.add(new SessionJson.Notification(SessionExport.iso(e.at),e.characteristicUuid,e.type(),NotificationLog.hex(e.value),e.value.length));return SessionJson.build(getPackageName(),appVersion(),exportedAt,devices,notes,activityLog.entries());}
     private String appVersion(){try{String v=getPackageManager().getPackageInfo(getPackageName(),0).versionName;return v==null?"unknown":v;}catch(Exception e){return "unknown";}}
     private void settings(){heading("SETTINGS & PERMISSIONS");note("Bluetooth AI Lab runs scans only while the app is in use. No background scan service, ads, analytics, cloud API, account, or API key.");card("ANDROID PERMISSIONS","Android 12+ uses Nearby devices (BLUETOOTH_SCAN / CONNECT). Android 6–11 requires foreground location permission for scan results. The app does not request location on Android 12+.",null);card("PERMISSION STATUS",permissionStatusText(),null);card("BLUETOOTH","Adapter: "+(adapter==null?"not available":adapter.isEnabled()?"enabled":"disabled")+"\nBLE rows are actual scan results; Classic rows come from Android discovery; paired rows come from the adapter bond list.",null);addButton("REQUEST BLUETOOTH PERMISSIONS",this::requestBtPermissions);addButton("OPEN APP SETTINGS",this::openAppSettings);addButton("STOP ALL SCANS",()->{stopBle();stopClassic();showPage("Settings");});addButton("DISCONNECT GATT",()->{disconnectGatt();showPage("Settings");});note("Data controls: clear scanner session results on their scanner screens. The activity log is local to this app process.");}
-    private void log(String s){activityLog.add(new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())+"  "+s);if(activityLog.size()>300)activityLog.remove(0);}
+    private void log(String s){activityLog.add(new SimpleDateFormat("HH:mm:ss",Locale.US).format(new Date())+"  "+s);}
     private void toast(String s){Toast.makeText(this,s,Toast.LENGTH_SHORT).show();}
     @Override public void onRequestPermissionsResult(int requestCode,String[] permissions,int[] results){super.onRequestPermissionsResult(requestCode,permissions,results);if(requestCode==REQ_PERMS){boolean ok=true;for(int r:results)if(r!=PackageManager.PERMISSION_GRANTED)ok=false;if(ok)toast("Permission granted.");else if(permissionsBlocked())showPermissionBlocked();else toast("Permission denied. Bluetooth scanning and device details may be unavailable.");showPage(page);}}
     @Override protected void onActivityResult(int requestCode,int resultCode,Intent data){super.onActivityResult(requestCode,resultCode,data);if(requestCode==REQ_EXPORT_CSV||requestCode==REQ_EXPORT_JSON){if(resultCode==RESULT_OK&&data!=null&&data.getData()!=null)writeExport(data.getData());else{pendingExport=null;toast("Export cancelled.");}}else if(requestCode==REQ_ENABLE){if(resultCode==RESULT_OK)toast("Bluetooth enabled.");else toast("Bluetooth remains disabled.");showPage(page);}}
