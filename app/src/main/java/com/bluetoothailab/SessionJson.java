@@ -2,6 +2,7 @@ package com.bluetoothailab;
 
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 /**
  * Builds the session JSON export: app metadata, the observed devices and the activity log.
@@ -53,7 +54,7 @@ public final class SessionJson {
 
     public static String build(String packageName, String version, String exportedAt,
                                List<Device> devices, List<Notification> notifications,
-                               List<String> logEntries) {
+                               NotificationStats stats, List<String> logEntries) {
         StringBuilder out = new StringBuilder();
         out.append("{\n");
         out.append("  \"app\": \"Bluetooth AI Lab\",\n");
@@ -62,6 +63,24 @@ public final class SessionJson {
         out.append("  \"exportedAt\": ").append(quote(exportedAt)).append(",\n");
         out.append("  \"deviceCount\": ").append(devices.size()).append(",\n");
         out.append("  \"notificationCount\": ").append(notifications.size()).append(",\n");
+        out.append("  \"notificationStats\": {")
+                .append("\"count\": ").append(stats.count())
+                .append(", \"spanMillis\": ").append(stats.spanMillis())
+                .append(", \"valuesPerSecond\": ").append(String.format(Locale.US, "%.2f", stats.valuesPerSecond()))
+                .append(", \"minIntervalMillis\": ").append(stats.minIntervalMillis())
+                .append(", \"medianIntervalMillis\": ").append(String.format(Locale.US, "%.2f", stats.medianIntervalMillis()))
+                .append(", \"maxIntervalMillis\": ").append(stats.maxIntervalMillis())
+                .append(", \"byCharacteristic\": [");
+        boolean firstCharacteristic = true;
+        for (Map.Entry<String, Integer> entry : stats.byCharacteristic().entrySet()) {
+            if (!firstCharacteristic) {
+                out.append(", ");
+            }
+            firstCharacteristic = false;
+            out.append("{\"characteristic\": ").append(quote(entry.getKey()))
+                    .append(", \"count\": ").append(entry.getValue()).append('}');
+        }
+        out.append("]},\n");
         out.append("  \"devices\": [");
         for (int i = 0; i < devices.size(); i++) {
             Device d = devices.get(i);

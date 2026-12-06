@@ -91,6 +91,9 @@ public class SessionScenarioTest {
                         + "  \"exportedAt\": \"" + EXPORTED_AT + "\",\n"
                         + "  \"deviceCount\": 1,\n"
                         + "  \"notificationCount\": 1,\n"
+                        + "  \"notificationStats\": {\"count\": 1, \"spanMillis\": 0, \"valuesPerSecond\": 0.00,"
+                        + " \"minIntervalMillis\": 0, \"medianIntervalMillis\": 0.00, \"maxIntervalMillis\": 0,"
+                        + " \"byCharacteristic\": [{\"characteristic\": \"" + STATE_CHAR + "\", \"count\": 1}]},\n"
                         + "  \"devices\": [\n"
                         + "    {\"source\": \"BLE\", \"name\": \"" + DEVICE_NAME + "\", \"address\": \""
                         + ADDRESS + "\", \"rssiDbm\": -52, \"advertisedServices\": [\"" + SERVICE
@@ -157,6 +160,10 @@ public class SessionScenarioTest {
         assertEquals("notify", json.getJSONArray("notifications").getJSONObject(1).getString("type"));
         assertEquals("4F 46 46", json.getJSONArray("notifications").getJSONObject(1).getString("valueHex"));
         assertEquals(1, json.getInt("deviceCount"));
+        JSONObject stats = json.getJSONObject("notificationStats");
+        assertEquals(2, stats.getInt("count"));
+        assertEquals(1, stats.getJSONArray("byCharacteristic").length());
+        assertEquals(2, stats.getJSONArray("byCharacteristic").getJSONObject(0).getInt("count"));
     }
 
     private static String csv(Harness h) {
@@ -179,7 +186,8 @@ public class SessionScenarioTest {
             notifications.add(new SessionJson.Notification(SessionExport.iso(e.at),
                     e.characteristicUuid, e.type(), NotificationLog.hex(e.value), e.value.length));
         }
-        return SessionJson.build(PACKAGE, VERSION, EXPORTED_AT, devices, notifications, h.logs);
+        return SessionJson.build(PACKAGE, VERSION, EXPORTED_AT, devices, notifications,
+                NotificationStats.of(h.notifications.entries()), h.logs);
     }
 
     /** CSV rows with no quoted fields in this data, so a plain split is enough. */
