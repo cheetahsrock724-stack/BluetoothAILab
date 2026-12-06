@@ -157,6 +157,52 @@ public class UiRenderTest {
         renderPage(activity, "BLE Scanner", "15-small-scanner-rows", w, h);
         assertCardChipsAreReadable(activity, "bleListHost", 4);
         assertChipsAreReadableAndTappable(activity);
+        // Every screen, including the header and build stamp, must keep all of its text legible.
+        String[] pages = {"Dashboard", "BLE Scanner", "Classic Scanner", "Device Inspector",
+                "Device Panel", "ESP32 Controller", "AI Assistant", "Activity Log", "Settings"};
+        for (String page : pages) {
+            openPage(activity, page);
+            layout(activity, w, h);
+            assertNoSmallText(activity, page);
+        }
+    }
+
+    /**
+     * No text in the window may be under 10sp, and a single-line label must fit its own width, so
+     * large font scaling cannot shrink the build stamp, micro-labels or a button caption.
+     */
+    private void assertNoSmallText(MainActivity activity, String page) {
+        java.util.List<android.widget.TextView> texts = new java.util.ArrayList<>();
+        collectTexts(activity.getWindow().getDecorView(), texts);
+        assertFalse("no text laid out on " + page, texts.isEmpty());
+        float minPx = android.util.TypedValue.applyDimension(android.util.TypedValue.COMPLEX_UNIT_SP, 10f,
+                activity.getResources().getDisplayMetrics());
+        for (android.widget.TextView view : texts) {
+            String text = view.getText().toString();
+            assertTrue(page + ": \"" + text + "\" is " + view.getTextSize() + "px, below 10sp",
+                    view.getTextSize() + 0.5f >= minPx);
+            if (view.getMaxLines() != 1) {
+                continue;
+            }
+            android.text.Layout layout = view.getLayout();
+            assertNotNull(page + ": \"" + text + "\" was not laid out", layout);
+            float available = view.getWidth() - view.getPaddingLeft() - view.getPaddingRight();
+            float used = layout.getLineCount() == 0 ? 0 : layout.getLineWidth(0);
+            assertTrue(page + ": \"" + text + "\" needs " + used + "px of " + available + " and is clipped",
+                    layout.getLineCount() <= 1 && used <= available + 1f);
+        }
+    }
+
+    private void collectTexts(View view, java.util.List<android.widget.TextView> out) {
+        if (view instanceof android.widget.TextView && ((android.widget.TextView) view).getText().length() > 0) {
+            out.add((android.widget.TextView) view);
+        }
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                collectTexts(group.getChildAt(i), out);
+            }
+        }
     }
 
     /**
@@ -235,10 +281,14 @@ public class UiRenderTest {
     }
 
     private void renderPage(MainActivity activity, String page, String name, int width, int height) throws Exception {
+        openPage(activity, page);
+        render(activity, name, width, height);
+    }
+
+    private void openPage(MainActivity activity, String page) throws Exception {
         Method show = MainActivity.class.getDeclaredMethod("showPage", String.class);
         show.setAccessible(true);
         show.invoke(activity, page);
-        render(activity, name, width, height);
     }
 
     /** Puts a synthetic BLE row into the selection so the Inspector can be rendered with content. */
@@ -276,17 +326,21 @@ public class UiRenderTest {
     }
 
     private void render(MainActivity activity, String name, int width, int height) throws Exception {
-        View root = activity.getWindow().getDecorView();
-        root.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
-                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
-        root.layout(0, 0, width, height);
+        layout(activity, width, height);
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        root.draw(new Canvas(bitmap));
+        activity.getWindow().getDecorView().draw(new Canvas(bitmap));
         File dir = new File("build/ui");
         dir.mkdirs();
         File file = new File(dir, name + ".png");
         FileOutputStream out = new FileOutputStream(file);
         bitmap.compress(Bitmap.CompressFormat.PNG, 100, out);
         out.close();
+    }
+
+    private void layout(MainActivity activity, int width, int height) {
+        View root = activity.getWindow().getDecorView();
+        root.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY),
+                MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY));
+        root.layout(0, 0, width, height);
     }
 }

@@ -140,12 +140,12 @@ public class MainActivity extends Activity {
         View mark=new View(this); mark.setBackground(Ui.rounded(Ui.ACCENT,dp(3),0,0)); LinearLayout.LayoutParams mlp=new LinearLayout.LayoutParams(dp(4),dp(23)); mlp.setMargins(0,0,dp(11),0); brandRow.addView(mark,mlp);
         TextView brand=Ui.label(this,"BLUETOOTH / AI LAB",Ui.TEXT,19,.06f,true); brandRow.addView(brand);
         header.addView(brandRow);
-        TextView sub=Ui.label(this,"PASSIVE INSPECTION · LOCAL ONLY",Ui.MUTED,9,.16f,true); sub.setSingleLine(true); sub.setPadding(dp(15),dp(7),0,0); header.addView(sub,new LinearLayout.LayoutParams(-1,-2));
+        TextView sub=Ui.label(this,"PASSIVE INSPECTION · LOCAL ONLY",Ui.MUTED,10,.10f,true); sub.setSingleLine(true); sub.setPadding(dp(15),dp(7),0,0); header.addView(sub,new LinearLayout.LayoutParams(-1,-2));
         LinearLayout statusRow=new LinearLayout(this); statusRow.setOrientation(LinearLayout.HORIZONTAL); statusRow.setGravity(Gravity.CENTER_VERTICAL);
-        status=Ui.label(this,"●  READY",Ui.MUTED,10,.10f,true); status.setSingleLine(true); status.setPadding(dp(12),dp(7),dp(12),dp(7)); status.setBackground(Ui.chip(Ui.MUTED,dp(20)));
+        status=Ui.label(this,"●  READY",Ui.MUTED,10,.06f,true); status.setSingleLine(true); status.setPadding(dp(12),dp(7),dp(12),dp(7)); status.setBackground(Ui.chip(Ui.MUTED,dp(20)));
         statusRow.addView(status,new LinearLayout.LayoutParams(-2,-2));
         statusRow.addView(new View(this),new LinearLayout.LayoutParams(0,1,1));
-        TextView build=Ui.label(this,buildStamp(),Ui.MUTED,8.5f,.10f,true); build.setGravity(Gravity.END); build.setSingleLine(true); statusRow.addView(build,new LinearLayout.LayoutParams(-2,-2));
+        TextView build=Ui.label(this,buildStamp(),Ui.MUTED,10,.04f,true); build.setGravity(Gravity.END); build.setSingleLine(true); statusRow.addView(build,new LinearLayout.LayoutParams(-2,-2));
         LinearLayout.LayoutParams srp=new LinearLayout.LayoutParams(-1,-2); srp.setMargins(dp(15),dp(14),0,0); header.addView(statusRow,srp);
         root.addView(header,new LinearLayout.LayoutParams(-1,-2));
         View hair=new View(this); hair.setBackgroundColor(Ui.STROKE); root.addView(hair,new LinearLayout.LayoutParams(-1,Math.max(1,dp(1))));
