@@ -46,6 +46,8 @@ public class UiRenderTest {
         renderPage(activity, "Device Inspector", "02-inspector");
         selectFakeDevice(activity);
         renderPage(activity, "Device Inspector", "09-inspector-selected");
+        // The tone must appear once: the card carries no action and the page has one button.
+        assertOnlyAudioCardsOfferATone(activity, "body", 1);
         renderPage(activity, "Device Panel", "03-panel");
         renderPage(activity, "BLE Scanner", "04-scanner");
         renderPage(activity, "Activity Log", "05-log");
@@ -118,7 +120,7 @@ public class UiRenderTest {
     private int countToneButtons(View view) {
         int count = 0;
         if (view instanceof android.widget.Button
-                && "PLAY TEST TONE".contentEquals(((android.widget.Button) view).getText())) {
+                && ((android.widget.Button) view).getText().toString().startsWith("PLAY TEST TONE")) {
             count++;
         }
         if (view instanceof android.view.ViewGroup) {
@@ -158,6 +160,7 @@ public class UiRenderTest {
         assertCardChipsAreReadable(activity, "bleListHost", 4);
         assertChipsAreReadableAndTappable(activity);
         assertFalse("the 1.3 nav should stay a three-row grid", navScrolls(activity));
+        assertScrollBehaviour(activity, w, h);
         sweepAllPages(activity, w, h, "1.3");
     }
 
@@ -262,6 +265,23 @@ public class UiRenderTest {
         sc.scrollTo(0, 0);
         org.robolectric.Shadows.shadowOf(looper).idle();
         assertEquals("the fade must return at the start of the row", View.VISIBLE, fade.getVisibility());
+    }
+
+    /** A refresh of the same page keeps the reader's position; a different page opens at the top. */
+    private void assertScrollBehaviour(MainActivity activity, int w, int h) throws Exception {
+        android.widget.ScrollView scroll =
+                (android.widget.ScrollView) privateField(activity, "scroll");
+        openPage(activity, "Dashboard");
+        layout(activity, w, h);
+        scroll.scrollTo(0, 200);
+        assertEquals("the test needs a scrollable dashboard", 200, scroll.getScrollY());
+        openPage(activity, "Dashboard");
+        layout(activity, w, h);
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        assertEquals("a same-page rebuild must keep the scroll position", 200, scroll.getScrollY());
+        openPage(activity, "Settings");
+        layout(activity, w, h);
+        assertEquals("a different page must open at the top", 0, scroll.getScrollY());
     }
 
     private Object privateField(MainActivity activity, String name) throws Exception {

@@ -80,6 +80,11 @@ public final class GattSession {
 
             @Override
             public void onFailed(String label, String detail) {
+                // A write that times out or is rejected never confirms its chunk, so drop the rest
+                // of the payload instead of leaving this characteristic blocked for the session.
+                if (label.startsWith("write ")) {
+                    chunkedWrites.clear();
+                }
                 GattSession.this.listener.onMessage(label + " failed: " + detail);
             }
         });
@@ -390,6 +395,7 @@ public final class GattSession {
             @Override
             public void run() {
                 if (!transport.writeCharacteristic(characteristicUuid, chunk.clone(), withoutResponse)) {
+                    chunkedWrites.remove(characteristicUuid);
                     complete(false, "write rejected");
                 }
             }

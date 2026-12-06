@@ -318,6 +318,21 @@ public class GattSessionTest {
     }
 
     @Test
+    public void aRejectedChunkDoesNotBlockTheCharacteristic() {
+        connectAndDiscover();
+        session.mtuChanged(GattSession.DEFAULT_MTU, GattSession.GATT_SUCCESS);
+        transport.writeResult = false;
+
+        assertTrue(session.writeCharacteristic(CHAR_A, new byte[45], false));
+        assertEquals(1, transport.writes.size());
+        transport.writeResult = true;
+
+        assertTrue("a rejected first chunk must release the characteristic",
+                session.writeCharacteristic(CHAR_A, new byte[45], false));
+        assertEquals(2, transport.writes.size());
+    }
+
+    @Test
     public void aSplitWriteCannotBeRestartedOnTheSameCharacteristic() {
         connectAndDiscover();
         session.mtuChanged(GattSession.DEFAULT_MTU, GattSession.GATT_SUCCESS);
