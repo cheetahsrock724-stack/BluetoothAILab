@@ -2,6 +2,7 @@ package com.bluetoothailab;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
 import java.text.SimpleDateFormat;
@@ -57,68 +58,15 @@ public class SessionScenarioTest {
     }
 
     @Test
-    public void aSubscribedSessionExportsTheExactCsvAndJson() {
+    public void aSubscribedSessionExportsTheExactCsvAndJson() throws Exception {
         Harness h = new Harness();
         h.connectAndDiscover();
         h.session.subscribe(STATE_CHAR, false);
         h.session.descriptorWrite(STATE_CHAR, GattSession.GATT_SUCCESS);
         h.session.notification(STATE_CHAR, "LED ON".getBytes());
 
-        String expectedCsv =
-                SessionExport.CSV_HEADER + "\n"
-                        + "device,BLE," + DEVICE_NAME + "," + ADDRESS + ",-52," + SERVICE
-                        + ",2026-12-06T09:34:00Z,,,,\n"
-                        + "notification,notify," + DEVICE_NAME + "," + ADDRESS + ",,,,09:35:00,,"
-                        + STATE_CHAR + ",4C 45 44 20 4F 4E\n"
-                        + "log,,,,,,,09:30:00,GATT connected; requesting MTU.,,\n"
-                        + "log,,,,,,,09:30:01,GATT request mtu 517 started.,,\n"
-                        + "log,,,,,,,09:30:02,GATT discover services queued behind request mtu 517.,,\n"
-                        + "log,,,,,,,09:30:03,GATT MTU negotiated: 247 bytes (244 usable).,,\n"
-                        + "log,,,,,,,09:30:04,GATT request mtu 517 complete: MTU 247,,\n"
-                        + "log,,,,,,,09:30:05,GATT discover services started.,,\n"
-                        + "log,,,,,,,09:30:06,GATT Connected · GATT services discovered,,\n"
-                        + "log,,,,,,,09:30:07,GATT discover services complete: services discovered,,\n"
-                        + "log,,,,,,,09:30:08,GATT subscribe 6b1d0002 started.,,\n"
-                        + "log,,,,,,,09:30:09,GATT Notification subscription requested for " + STATE_CHAR + ",,\n"
-                        + "log,,,,,,,09:30:10,GATT subscribe 6b1d0002 complete: descriptor written,,\n";
-        assertEquals(expectedCsv, csv(h));
-
-        String expectedJson =
-                "{\n"
-                        + "  \"app\": \"Bluetooth AI Lab\",\n"
-                        + "  \"package\": \"" + PACKAGE + "\",\n"
-                        + "  \"version\": \"" + VERSION + "\",\n"
-                        + "  \"exportedAt\": \"" + EXPORTED_AT + "\",\n"
-                        + "  \"deviceCount\": 1,\n"
-                        + "  \"notificationCount\": 1,\n"
-                        + "  \"notificationStats\": {\"count\": 1, \"spanMillis\": 0, \"valuesPerSecond\": 0.00,"
-                        + " \"minIntervalMillis\": 0, \"medianIntervalMillis\": 0.00, \"maxIntervalMillis\": 0,"
-                        + " \"byCharacteristic\": [{\"characteristic\": \"" + STATE_CHAR + "\", \"count\": 1}]},\n"
-                        + "  \"devices\": [\n"
-                        + "    {\"source\": \"BLE\", \"name\": \"" + DEVICE_NAME + "\", \"address\": \""
-                        + ADDRESS + "\", \"rssiDbm\": -52, \"advertisedServices\": [\"" + SERVICE
-                        + "\"], \"lastSeen\": \"2026-12-06T09:34:00Z\"}\n"
-                        + "  ],\n"
-                        + "  \"activityLog\": [\n"
-                        + "    {\"time\": \"09:30:00\", \"message\": \"GATT connected; requesting MTU.\"},\n"
-                        + "    {\"time\": \"09:30:01\", \"message\": \"GATT request mtu 517 started.\"},\n"
-                        + "    {\"time\": \"09:30:02\", \"message\": \"GATT discover services queued behind request mtu 517.\"},\n"
-                        + "    {\"time\": \"09:30:03\", \"message\": \"GATT MTU negotiated: 247 bytes (244 usable).\"},\n"
-                        + "    {\"time\": \"09:30:04\", \"message\": \"GATT request mtu 517 complete: MTU 247\"},\n"
-                        + "    {\"time\": \"09:30:05\", \"message\": \"GATT discover services started.\"},\n"
-                        + "    {\"time\": \"09:30:06\", \"message\": \"GATT Connected · GATT services discovered\"},\n"
-                        + "    {\"time\": \"09:30:07\", \"message\": \"GATT discover services complete: services discovered\"},\n"
-                        + "    {\"time\": \"09:30:08\", \"message\": \"GATT subscribe 6b1d0002 started.\"},\n"
-                        + "    {\"time\": \"09:30:09\", \"message\": \"GATT Notification subscription requested for "
-                        + STATE_CHAR + "\"},\n"
-                        + "    {\"time\": \"09:30:10\", \"message\": \"GATT subscribe 6b1d0002 complete: descriptor written\"}\n"
-                        + "  ],\n"
-                        + "  \"notifications\": [\n"
-                        + "    {\"time\": \"2026-12-06T09:35:00Z\", \"characteristic\": \"" + STATE_CHAR
-                        + "\", \"type\": \"notify\", \"valueHex\": \"4C 45 44 20 4F 4E\", \"length\": 6}\n"
-                        + "  ]\n"
-                        + "}\n";
-        assertEquals(expectedJson, json(h));
+        assertEquals(golden("subscribed-session.csv"), csv(h));
+        assertEquals(golden("subscribed-session.json"), json(h));
     }
 
     @Test
@@ -164,6 +112,25 @@ public class SessionScenarioTest {
         assertEquals(2, stats.getInt("count"));
         assertEquals(1, stats.getJSONArray("byCharacteristic").length());
         assertEquals(2, stats.getJSONArray("byCharacteristic").getJSONObject(0).getInt("count"));
+        assertEquals("the drop-and-reconnect export is pinned", golden("reconnect-session.csv"), csv);
+        assertEquals("the drop-and-reconnect JSON is pinned", golden("reconnect-session.json"), json(h));
+    }
+
+    /** A reviewed export committed under src/test/resources/golden, compared byte for byte. */
+    private static String golden(String name) throws java.io.IOException {
+        java.io.InputStream in = SessionScenarioTest.class.getResourceAsStream("/golden/" + name);
+        assertNotNull("missing golden fixture /golden/" + name, in);
+        java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+        try {
+            byte[] buffer = new byte[4096];
+            int read;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+            }
+        } finally {
+            in.close();
+        }
+        return out.toString("UTF-8");
     }
 
     private static String csv(Harness h) {

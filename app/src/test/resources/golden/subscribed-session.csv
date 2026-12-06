@@ -1,0 +1,14 @@
+record_type,source,name,address,rssi_dbm,advertised_services,last_seen,time,message,characteristic_uuid,value_hex
+device,BLE,BluetoothAILab-ESP32,A4:CF:12:34:56:78,-52,6b1d0000-9a4f-4d1c-8a3e-2f7c5d6e8b01,2026-12-06T09:34:00Z,,,,
+notification,notify,BluetoothAILab-ESP32,A4:CF:12:34:56:78,,,,09:35:00,,6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01,4C 45 44 20 4F 4E
+log,,,,,,,09:30:00,GATT connected; requesting MTU.,,
+log,,,,,,,09:30:01,GATT request mtu 517 started.,,
+log,,,,,,,09:30:02,GATT discover services queued behind request mtu 517.,,
+log,,,,,,,09:30:03,GATT MTU negotiated: 247 bytes (244 usable).,,
+log,,,,,,,09:30:04,GATT request mtu 517 complete: MTU 247,,
+log,,,,,,,09:30:05,GATT discover services started.,,
+log,,,,,,,09:30:06,GATT Connected · GATT services discovered,,
+log,,,,,,,09:30:07,GATT discover services complete: services discovered,,
+log,,,,,,,09:30:08,GATT subscribe 6b1d0002 started.,,
+log,,,,,,,09:30:09,GATT Notification subscription requested for 6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01,,
+log,,,,,,,09:30:10,GATT subscribe 6b1d0002 complete: descriptor written,,

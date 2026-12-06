@@ -1,0 +1,28 @@
+{
+  "app": "Bluetooth AI Lab",
+  "package": "com.bluetoothailab",
+  "version": "1.0.0",
+  "exportedAt": "2026-12-06T09:40:00Z",
+  "deviceCount": 1,
+  "notificationCount": 1,
+  "notificationStats": {"count": 1, "spanMillis": 0, "valuesPerSecond": 0.00, "minIntervalMillis": 0, "medianIntervalMillis": 0.00, "maxIntervalMillis": 0, "byCharacteristic": [{"characteristic": "6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01", "count": 1}]},
+  "devices": [
+    {"source": "BLE", "name": "BluetoothAILab-ESP32", "address": "A4:CF:12:34:56:78", "rssiDbm": -52, "advertisedServices": ["6b1d0000-9a4f-4d1c-8a3e-2f7c5d6e8b01"], "lastSeen": "2026-12-06T09:34:00Z"}
+  ],
+  "activityLog": [
+    {"time": "09:30:00", "message": "GATT connected; requesting MTU."},
+    {"time": "09:30:01", "message": "GATT request mtu 517 started."},
+    {"time": "09:30:02", "message": "GATT discover services queued behind request mtu 517."},
+    {"time": "09:30:03", "message": "GATT MTU negotiated: 247 bytes (244 usable)."},
+    {"time": "09:30:04", "message": "GATT request mtu 517 complete: MTU 247"},
+    {"time": "09:30:05", "message": "GATT discover services started."},
+    {"time": "09:30:06", "message": "GATT Connected · GATT services discovered"},
+    {"time": "09:30:07", "message": "GATT discover services complete: services discovered"},
+    {"time": "09:30:08", "message": "GATT subscribe 6b1d0002 started."},
+    {"time": "09:30:09", "message": "GATT Notification subscription requested for 6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01"},
+    {"time": "09:30:10", "message": "GATT subscribe 6b1d0002 complete: descriptor written"}
+  ],
+  "notifications": [
+    {"time": "2026-12-06T09:35:00Z", "characteristic": "6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01", "type": "notify", "valueHex": "4C 45 44 20 4F 4E", "length": 6}
+  ]
+}

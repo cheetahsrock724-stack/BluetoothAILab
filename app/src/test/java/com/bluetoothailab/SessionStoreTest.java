@@ -142,6 +142,27 @@ public class SessionStoreTest {
     }
 
     @Test
+    public void aFileThatCannotBeRemovedIsReportedAsFailure() throws IOException {
+        SessionStore store = store();
+        String id = store.save(at(1), 1, 1, "{}", "");
+        File dir = new File(folder.getRoot(), "sessions");
+        File json = stored(id, ".json");
+        assertTrue(json.isFile());
+
+        assertTrue("this test needs a platform that enforces directory permissions", dir.setWritable(false, false));
+        try {
+            assertFalse("a failed delete must not be reported as success", store.delete(id));
+            assertTrue("the export is still on disk", json.isFile());
+            assertEquals(1, store.list().size());
+        } finally {
+            dir.setWritable(true, false);
+        }
+
+        assertTrue("once the directory is writable again the session can be removed", store.delete(id));
+        assertTrue(store.list().isEmpty());
+    }
+
+    @Test
     public void deletingSomethingTheStoreDoesNotOwnTouchesNothing() throws IOException {
         SessionStore store = store();
         store.save(at(1), 1, 1, "{}", "");

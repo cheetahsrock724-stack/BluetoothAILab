@@ -37,7 +37,7 @@ A compiled, debug-signed APK is included with this project:
 | targetSdk / compileSdk | 35 (Android 15) |
 | Signing | Android debug key (APK Signature Scheme v1 + v2) |
 
-It was built with JDK 17 (Temurin 17.0.21), Gradle 8.9, Android Gradle Plugin 8.7.3, Android SDK Platform 35 and Build Tools 35.0.0. The APK was verified with `unzip -t`, `apksigner verify` and `aapt2 dump badging` (package, launcher activity, SDK levels and dex contents). Bluetooth behaviour and on-device launch were **not** hardware-tested — see the limitations below.
+It was built with JDK 17 (Temurin 17.0.21), Gradle 8.9, Android Gradle Plugin 8.7.3, Android SDK Platform 35 and Build Tools 35.0.0. The APK was verified with `unzip -t`, `apksigner verify` and `aapt2 dump badging` (package, launcher activity, SDK levels and dex contents). Bluetooth behaviour and on-device launch were **not** hardware-tested — see the limitations below. The exact CSV and JSON exports are pinned by reviewed golden files under `app/src/test/resources/golden`, compared byte for byte by the JVM tests, so any change to an export shows up as a diff instead of passing because an assertion was relaxed.
 
 Install it with:
 

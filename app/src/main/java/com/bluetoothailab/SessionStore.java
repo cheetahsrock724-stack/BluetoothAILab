@@ -72,7 +72,11 @@ public final class SessionStore {
         return id;
     }
 
-    /** Removes every file of a saved session; false when the id names nothing this store owns. */
+    /**
+     * Removes every file of a saved session. True only when they are actually gone: an id this
+     * store does not own is false, and so is a file that refuses to be deleted, so a caller is
+     * never told a session was removed while its export is still on disk.
+     */
     public boolean delete(String id) {
         if (!validId(id)) {
             return false;
@@ -80,11 +84,12 @@ public final class SessionStore {
         boolean existed = false;
         for (String extension : new String[] {JSON, CSV, META}) {
             File file = new File(dir, id + extension);
-            if (file.isFile()) {
-                existed = true;
-                if (!file.delete()) {
-                    file.deleteOnExit();
-                }
+            if (!file.isFile()) {
+                continue;
+            }
+            existed = true;
+            if (!file.delete() && file.isFile()) {
+                return false;
             }
         }
         return existed;
