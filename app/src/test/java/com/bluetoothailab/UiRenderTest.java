@@ -86,6 +86,7 @@ public class UiRenderTest {
         activity.getWindow().getDecorView().layout(0, 0, W, H);
         assertHasText(activity, "body", "PANEL DE CAMPO");
         assertHasText(activity, "body", "SE NECESITA ACCESO A BLUETOOTH");
+        assertHasText(activity, "header", "NO CONECTADO");
         assertHasText(activity, "body", "INSPECCIONAR DISPOSITIVO");
         render(activity, "26-spanish-dashboard");
         renderPage(activity, "BLE Scanner", "27-spanish-scanner");
