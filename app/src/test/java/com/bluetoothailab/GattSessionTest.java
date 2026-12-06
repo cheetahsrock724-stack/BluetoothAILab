@@ -247,11 +247,11 @@ public class GattSessionTest {
 
         session.characteristicRead(CHAR_B, GattSession.GATT_SUCCESS);
 
-        assertTrue(listener.logs.contains("Ignored unmatched read result for " + CHAR_B + "."));
+        assertTrue(listener.logs.contains("Ignored unmatched read result for Device Name."));
 
         session.characteristicRead(CHAR_A, GattSession.GATT_SUCCESS);
         assertTrue(listener.logs.contains("read 6b1d0002 complete: value received"));
-        assertFalse(listener.logs.contains("Ignored unmatched read result for " + CHAR_A + "."));
+        assertFalse(listener.logs.contains("Ignored unmatched read result for 6b1d0002."));
     }
 
     @Test
@@ -445,6 +445,22 @@ public class GattSessionTest {
         session.descriptorWrite(BATTERY_CHAR, GattSession.GATT_SUCCESS);
 
         assertTrue(listener.logs.contains("Ignored unmatched descriptor result for Battery Level."));
+    }
+
+    @Test
+    public void everySessionMessageUsesTheAppLabel() {
+        connectAndDiscover();
+
+        session.subscribe(UNNAMED_SIG_CHAR, false);
+        session.descriptorWrite(UNNAMED_SIG_CHAR, GattSession.GATT_SUCCESS);
+        session.unsubscribe(UNNAMED_SIG_CHAR);
+        session.descriptorWrite(UNNAMED_SIG_CHAR, GattSession.GATT_SUCCESS);
+        session.characteristicRead(BATTERY_CHAR, GattSession.GATT_SUCCESS);
+
+        assertTrue(listener.logs.contains("Notification subscription requested for 2a5f"));
+        assertTrue(listener.logs.contains("Unsubscribe requested for 2a5f"));
+        assertTrue("an unmatched read names the characteristic too",
+                listener.logs.contains("Ignored unmatched read result for Battery Level."));
     }
 
     @Test

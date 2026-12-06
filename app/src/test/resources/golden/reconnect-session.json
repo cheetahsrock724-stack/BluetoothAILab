@@ -19,7 +19,7 @@
     {"time": "09:30:06", "message": "GATT Connected · GATT services discovered"},
     {"time": "09:30:07", "message": "GATT discover services complete: services discovered"},
     {"time": "09:30:08", "message": "GATT subscribe 6b1d0002 started."},
-    {"time": "09:30:09", "message": "GATT Notification subscription requested for 6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01"},
+    {"time": "09:30:09", "message": "GATT Notification subscription requested for 6b1d0002"},
     {"time": "09:30:10", "message": "GATT subscribe 6b1d0002 complete: descriptor written"},
     {"time": "09:30:11", "message": "GATT disconnected."},
     {"time": "09:30:12", "message": "GATT reconnect 1/2 in 2s: connection lost."},

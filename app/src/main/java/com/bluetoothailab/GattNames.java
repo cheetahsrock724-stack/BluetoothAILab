@@ -133,6 +133,25 @@ public final class GattNames {
         return key == null ? null : SERVICES.get(key);
     }
 
+    /** A characteristic as the app labels it: its standard name, else its short form. */
+    public static String characteristicLabel(String uuid) {
+        String name = characteristicName(uuid);
+        return name != null ? name : shortForm(uuid);
+    }
+
+    /** A descriptor as the app labels it: "Client Characteristic Configuration · 2902", else its UUID. */
+    public static String descriptorLabel(String uuid) {
+        String name = descriptorName(uuid);
+        return name != null ? name + " · " + shortForm(uuid) : String.valueOf(uuid);
+    }
+
+    /** A service heading's text: "BATTERY SERVICE · 180f", else "SERVICE" and the UUID. */
+    public static String serviceHeading(String uuid) {
+        String name = serviceName(uuid);
+        return name != null ? name.toUpperCase(java.util.Locale.ROOT) + " SERVICE · " + shortForm(uuid)
+                : "SERVICE · " + shortForm(uuid);
+    }
+
     /** The standard descriptor name, or null when the UUID is not one of the curated ones. */
     public static String descriptorName(String uuid) {
         String key = key(uuid);

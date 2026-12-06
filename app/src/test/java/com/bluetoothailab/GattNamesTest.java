@@ -30,6 +30,17 @@ public class GattNamesTest {
     }
 
     @Test
+    public void labelHelpersFallBackToTheShortFormTheAppShows() {
+        assertEquals("Battery Level", GattNames.characteristicLabel(uuid("2a19")));
+        assertEquals("2a5f", GattNames.characteristicLabel(uuid("00002a5f")));
+        assertEquals("6b1d0002", GattNames.characteristicLabel("6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01"));
+        assertEquals("Client Characteristic Configuration · 2902", GattNames.descriptorLabel(uuid("2902")));
+        assertEquals("6b1d0099-9a4f", GattNames.descriptorLabel("6b1d0099-9a4f"));
+        assertEquals("BATTERY SERVICE · 180f", GattNames.serviceHeading(uuid("180f")));
+        assertEquals("SERVICE · 6b1d0000", GattNames.serviceHeading("6b1d0000-9a4f"));
+    }
+
+    @Test
     public void descriptorsAreNamed() {
         assertEquals("Client Characteristic Configuration", GattNames.descriptorName(uuid("2902")));
         assertEquals("Characteristic User Description", GattNames.descriptorName(uuid("2901")));

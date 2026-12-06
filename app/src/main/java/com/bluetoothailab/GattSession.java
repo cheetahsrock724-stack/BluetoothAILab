@@ -221,7 +221,7 @@ public final class GattSession {
         if (id != null && queue.completeIf("read", id, ok, ok ? "value received" : "read failed (" + statusCode + ")")) {
             return;
         }
-        listener.onLog("Ignored unmatched read result for " + characteristicUuid + ".");
+        listener.onLog("Ignored unmatched read result for " + shortUuid(characteristicUuid) + ".");
     }
 
     /** From onCharacteristicWrite; a confirmed write releases the next chunk of a split payload. */
@@ -236,7 +236,7 @@ public final class GattSession {
             }
             return;
         }
-        listener.onLog("Ignored unmatched write result for " + characteristicUuid + ".");
+        listener.onLog("Ignored unmatched write result for " + shortUuid(characteristicUuid) + ".");
     }
 
     /** From onDescriptorWrite; the CCCD belongs to the characteristic it subscribes to. */
@@ -418,7 +418,7 @@ public final class GattSession {
                     complete(false, "no standard CCCD descriptor");
                     return;
                 }
-                listener.onLog("Notification subscription requested for " + characteristicUuid);
+                listener.onLog("Notification subscription requested for " + shortUuid(characteristicUuid));
             }
         });
         return true;
@@ -444,7 +444,7 @@ public final class GattSession {
                     complete(false, "no standard CCCD descriptor");
                     return;
                 }
-                listener.onLog("Unsubscribe requested for " + characteristicUuid);
+                listener.onLog("Unsubscribe requested for " + shortUuid(characteristicUuid));
             }
         });
         return true;
@@ -620,7 +620,6 @@ public final class GattSession {
      * lines: 2a5f rather than 00002a5f, and 6b1d0002 for a vendor UUID.
      */
     private static String shortUuid(String uuid) {
-        String name = GattNames.characteristicName(uuid);
-        return name != null ? name : GattNames.shortForm(uuid);
+        return GattNames.characteristicLabel(uuid);
     }
 }
