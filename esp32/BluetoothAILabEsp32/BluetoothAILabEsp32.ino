@@ -3,12 +3,13 @@
  *
  * Gives the Android app's Device Inspector and ESP32 Controller screens a real,
  * documented GATT contract. Uses only the BLE library bundled with the ESP32
- * Arduino core; no external libraries.
+ * Arduino core (4.0 or newer); no external libraries.
  *
  * Device name        : BluetoothAILab-ESP32
  * Service UUID       : 6b1d0001-9a4f-4d1c-8a3e-2f7c5d6e8b01
  * Characteristic UUID: 6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01
- * Properties         : READ | WRITE | NOTIFY, with the standard CCCD (0x2902)
+ * Properties         : READ | WRITE | NOTIFY, with the standard CCCD (0x2902),
+ *                      which the BLE library adds automatically for NOTIFY.
  *
  * Payload format: UTF-8 text. Writes are at most 20 bytes and every reply fits
  * in 20 bytes, so the contract holds at the default ATT MTU (23) as well as at
@@ -24,27 +25,26 @@
  * so the read value stays inside 20 bytes.
  */
 
-#include <BLEDevice.h>
-#include <BLEServer.h>
-#include <BLEUtils.h>
-#include <BLE2902.h>
-
-#include <string>
+#include <Arduino.h>
+#include <BLE.h>
 
 static const char *DEVICE_NAME = "BluetoothAILab-ESP32";
-static const char *SERVICE_UUID = "6b1d0001-9a4f-4d1c-8a3e-2f7c5d6e8b01";
-static const char *CHARACTERISTIC_UUID = "6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01";
+static const BLEUUID SERVICE_UUID("6b1d0001-9a4f-4d1c-8a3e-2f7c5d6e8b01");
+static const BLEUUID CHARACTERISTIC_UUID("6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01");
 
 // Most ESP32 dev boards wire the on-board LED to GPIO2. Change it if yours differs.
 static const int LED_PIN = 2;
 
-static BLECharacteristic *stateCharacteristic = nullptr;
+static BLECharacteristic stateCharacteristic;
 static bool ledOn = false;
 static unsigned int commandsReceived = 0;
 
-static void publish(const char *text) {
-    stateCharacteristic->setValue(std::string(text));
-    stateCharacteristic->notify();
+static void publish(const String &text) {
+    if (!stateCharacteristic) {
+        return;
+    }
+    stateCharacteristic.setValue(text);
+    stateCharacteristic.notify();
 }
 
 static void setLed(bool on) {
@@ -53,9 +53,62 @@ static void setLed(bool on) {
     publish(on ? "STATE LED=1" : "STATE LED=0");
 }
 
-class CommandCallbacks : public BLECharacteristicCallbacks {
-    void onWrite(BLECharacteristic *characteristic) override {
-        String command(characteristic->getValue().c_str());
+static void halt(const char *what, const BTStatus &status) {
+    Serial.printf("%s failed: %s\n", what, status.toString());
+    while (true) {
+        delay(1000);
+    }
+}
+
+void setup() {
+    Serial.begin(115200);
+    pinMode(LED_PIN, OUTPUT);
+    digitalWrite(LED_PIN, LOW);
+
+    BTStatus status = BLE.begin(DEVICE_NAME);
+    if (!status) {
+        halt("BLE.begin", status);
+    }
+
+    BLEServer server = BLE.createServer();
+    if (!server) {
+        Serial.println("createServer failed");
+        while (true) {
+            delay(1000);
+        }
+    }
+
+    // Stay discoverable for the next connection.
+    server.onDisconnect([](BLEServer s, const BLEConnInfo &conn, uint8_t reason) {
+        (void)conn;
+        (void)reason;
+        s.startAdvertising();
+    });
+
+    BLEService service = server.createService(SERVICE_UUID);
+    if (!service) {
+        Serial.println("createService failed");
+        while (true) {
+            delay(1000);
+        }
+    }
+
+    stateCharacteristic = service.createCharacteristic(
+            CHARACTERISTIC_UUID,
+            BLEProperty::Read | BLEProperty::Write | BLEProperty::Notify,
+            BLEPermission::ReadWriteOpen);
+    if (!stateCharacteristic) {
+        Serial.println("createCharacteristic failed");
+        while (true) {
+            delay(1000);
+        }
+    }
+
+    stateCharacteristic.setDescription("Bluetooth AI Lab test peripheral state");
+    stateCharacteristic.setValue("STATE LED=0 RX=0");
+    stateCharacteristic.onWrite([](BLECharacteristic characteristic, const BLEConnInfo &conn) {
+        (void)conn;
+        String command = characteristic.getStringValue();
         command.trim();
         command.toUpperCase();
 
@@ -72,37 +125,21 @@ class CommandCallbacks : public BLECharacteristicCallbacks {
         } else {
             publish("ERR UNKNOWN");
         }
+    });
+
+    status = server.start();
+    if (!status) {
+        halt("server.start", status);
     }
-};
 
-class ServerCallbacks : public BLEServerCallbacks {
-    void onDisconnect(BLEServer *server) override {
-        BLEDevice::startAdvertising(); // stay discoverable for the next connection
+    BLEAdvertising advertising = BLE.getAdvertising();
+    advertising.addServiceUUID(SERVICE_UUID);
+    status = advertising.start();
+    if (!status) {
+        halt("advertising.start", status);
     }
-};
 
-void setup() {
-    pinMode(LED_PIN, OUTPUT);
-    digitalWrite(LED_PIN, LOW);
-
-    BLEDevice::init(DEVICE_NAME);
-    BLEDevice::setMTU(517);
-
-    BLEServer *server = BLEDevice::createServer();
-    server->setCallbacks(new ServerCallbacks());
-
-    BLEService *service = server->createService(SERVICE_UUID);
-    stateCharacteristic = service->createCharacteristic(
-            CHARACTERISTIC_UUID,
-            BLECharacteristic::PROPERTY_READ | BLECharacteristic::PROPERTY_WRITE | BLECharacteristic::PROPERTY_NOTIFY);
-    stateCharacteristic->addDescriptor(new BLE2902());
-    stateCharacteristic->setCallbacks(new CommandCallbacks());
-    stateCharacteristic->setValue(std::string("STATE LED=0 RX=0"));
-    service->start();
-
-    BLEAdvertising *advertising = BLEDevice::getAdvertising();
-    advertising->addServiceUUID(SERVICE_UUID);
-    BLEDevice::startAdvertising();
+    Serial.printf("%s ready on service %s\n", BLE.getDeviceName().c_str(), SERVICE_UUID.toString().c_str());
 }
 
 void loop() {

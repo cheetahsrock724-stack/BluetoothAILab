@@ -77,7 +77,7 @@ Install the debug build with `adb install -r app/build/outputs/apk/debug/app-deb
 
 ## Optional ESP32 test peripheral
 
-`esp32/BluetoothAILabEsp32/BluetoothAILabEsp32.ino` is a minimal Arduino sketch (ESP32 Arduino core, built-in BLE library, no extra dependencies) that gives the Device Inspector and ESP32 Controller screens a documented GATT contract to test against. It is example firmware for your own hardware, is not part of the APK, and has not been compiled or flashed in this workspace.
+`esp32/BluetoothAILabEsp32/BluetoothAILabEsp32.ino` is a minimal Arduino sketch for the ESP32 Arduino core **4.0 or newer** (built-in BLE library, no extra dependencies) that gives the Device Inspector and ESP32 Controller screens a documented GATT contract to test against. It is example firmware for your own hardware and is not part of the APK. It compiles here with `arduino-cli` 1.6.0 and `esp32:esp32` 4.0.0, using 1,129,689 of the 1,310,720 bytes in the default application partition; it has **not** been flashed or exercised against the app, because no hardware is available in this workspace. Core 3.x and older are not supported: 4.0 replaced the `BLEDevice` API with the `BLE` API this sketch uses.
 
 | Item | Value |
 | --- | --- |
@@ -96,7 +96,15 @@ Install the debug build with `adb install -r app/build/outputs/apk/debug/app-deb
 
 A READ of the characteristic returns `STATE LED=<0|1> RX=<0..999>`, where `RX` counts writes since boot (saturating at 999).
 
-Usage: flash the sketch with the Arduino IDE or `arduino-cli` (board "ESP32 Dev Module"; change `LED_PIN` if your board's LED is not on GPIO2). In the app, open **BLE Scanner**, scan, select `BluetoothAILab-ESP32`, and tap **CONNECT AND DISCOVER GATT**. The characteristic then offers READ, WRITE VALUE and ENABLE NOTIFICATIONS: send `UTF-8:LED ON` (the app's UTF-8 prefix) and watch the notification in the activity log. The Controller screen's documented-shortcut form accepts the same service and characteristic UUIDs.
+Usage: flash the sketch with the Arduino IDE (board "ESP32 Dev Module"; change `LED_PIN` if your board's LED is not on GPIO2) or `arduino-cli`:
+
+```sh
+arduino-cli core install esp32:esp32
+arduino-cli compile --fqbn esp32:esp32:esp32 esp32/BluetoothAILabEsp32
+arduino-cli upload -p /dev/ttyUSB0 --fqbn esp32:esp32:esp32 esp32/BluetoothAILabEsp32
+```
+
+Then, in the app: open **BLE Scanner**, scan, select `BluetoothAILab-ESP32`, and tap **CONNECT AND DISCOVER GATT**. The characteristic then offers READ, WRITE VALUE and ENABLE NOTIFICATIONS: send `UTF-8:LED ON` (the app's UTF-8 prefix) and watch the notification in the activity log. The Controller screen's documented-shortcut form accepts the same service and characteristic UUIDs.
 
 ## Not implemented / limitations
 
