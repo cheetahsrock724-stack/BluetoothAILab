@@ -5,8 +5,8 @@ import java.util.Date;
 import java.util.Locale;
 
 /**
- * The text a notification row shows: clock time, notify/indicate kind and shortened UUID on the
- * heading line, then the hex value, the printable form when the whole value prints, and the full
+ * The text a notification row shows: clock time, notify/indicate kind and the characteristic's name
+ * (or its shortened UUID) on the heading line, then the hex value, the printable form when the whole value prints, and the full
  * characteristic UUID.
  *
  * <p>Plain Java so the shape of the card is pinned by unit tests instead of by looking at the app.
@@ -17,10 +17,10 @@ public final class NotificationText {
     private NotificationText() {
     }
 
-    /** "12:34:56 · notify · 6b1d0002" — the heading of a history row and of the live card. */
+    /** "12:34:56 · notify · Battery Level" — the heading of a history row and of the live card. */
     public static String heading(NotificationLog.Entry entry) {
         return new SimpleDateFormat("HH:mm:ss", Locale.US).format(new Date(entry.at))
-                + " · " + entry.type() + " · " + shortUuid(entry.characteristicUuid);
+                + " · " + entry.type() + " · " + label(entry.characteristicUuid);
     }
 
     /** Hex bytes, then the quoted text form when every byte prints, then the full UUID. */
@@ -34,6 +34,12 @@ public final class NotificationText {
     /** What the live card shows: heading, newline, details. */
     public static String card(NotificationLog.Entry entry) {
         return heading(entry) + "\n" + details(entry);
+    }
+
+    /** The standard name when the UUID has one, otherwise its short form. */
+    public static String label(String uuid) {
+        String name = GattNames.characteristicName(uuid);
+        return name != null ? name : shortUuid(uuid);
     }
 
     /** The first eight characters of a UUID, or the whole thing when it is shorter than that. */

@@ -63,7 +63,7 @@ public final class HackReport {
         return new ArrayList<>(rows);
     }
 
-    /** A header, then one line per characteristic: the short UUID and its value in bytes. */
+    /** A header, then one line per characteristic: its name and value in bytes. */
     public String summary() {
         if (rows.isEmpty()) {
             return "HACK RESULTS · nothing was read.";
@@ -74,10 +74,16 @@ public final class HackReport {
             out.append(" · ").append(failures()).append(" failed");
         }
         for (Row row : rows) {
-            out.append('\n').append(shorten(row.characteristicUuid)).append(" · ")
+            out.append('\n').append(label(row.characteristicUuid)).append(" · ")
                     .append(row.ok() ? row.valueHex + " (" + row.length + " B)" : "read failed");
         }
         return out.toString();
+    }
+
+    /** The standard name when the UUID has one, otherwise the short hex, as the Inspector labels it. */
+    static String label(String uuid) {
+        String name = GattNames.characteristicName(uuid);
+        return name != null ? name : shorten(uuid);
     }
 
     /** The first eight hex digits, like the buttons in the Inspector use. */

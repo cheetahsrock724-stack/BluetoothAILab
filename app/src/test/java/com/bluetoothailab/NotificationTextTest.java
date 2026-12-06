@@ -39,6 +39,16 @@ public class NotificationTextTest {
     }
 
     @Test
+    public void headingUsesTheStandardNameWhenThereIsOne() {
+        NotificationLog log = new NotificationLog();
+        log.add(0L, "00002a19-0000-1000-8000-00805f9b34fb", new byte[] {87}, false);
+
+        assertEquals("00:00:00 · notify · Battery Level", NotificationText.heading(log.latest()));
+        assertEquals("Battery Level", NotificationText.label("00002a19-0000-1000-8000-00805f9b34fb"));
+        assertEquals("6b1d0002", NotificationText.label(CHAR_A));
+    }
+
+    @Test
     public void headingPadsSingleDigitFields() {
         assertEquals("09:05:07 · notify · 6b1d0002",
                 NotificationText.heading(entry((9 * 3600 + 5 * 60 + 7) * 1000L, new byte[] {1}, false)));

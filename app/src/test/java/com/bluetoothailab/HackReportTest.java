@@ -28,7 +28,7 @@ public class HackReportTest {
         assertFalse(report.isEmpty());
         assertEquals("HACK RESULTS · 2 value(s)\n"
                 + "6b1d0002 · 4C 45 44 (3 B)\n"
-                + "00002a00 · 01 (1 B)", report.summary());
+                + "Device Name · 01 (1 B)", report.summary());
     }
 
     @Test
@@ -42,6 +42,14 @@ public class HackReportTest {
         assertEquals("HACK RESULTS · 1 value(s) · 1 failed\n"
                 + "6b1d0002 · 01 (1 B)\n"
                 + "00002a00 · read failed", report.summary());
+    }
+
+    @Test
+    public void aStandardUuidIsNamedAndAVendorOneKeepsItsHex() {
+        HackReport report = new HackReport();
+        report.add("00002a19-0000-1000-8000-00805f9b34fb", new byte[] {87});
+
+        assertEquals("HACK RESULTS · 1 value(s)\nBattery Level · 57 (1 B)", report.summary());
     }
 
     @Test
