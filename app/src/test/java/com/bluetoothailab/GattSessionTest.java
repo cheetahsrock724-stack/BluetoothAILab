@@ -18,7 +18,8 @@ public class GattSessionTest {
     private static final long CONNECT_TIMEOUT_MS = 15000;
     private static final String CHAR_A = "6b1d0002-9a4f-4d1c-8a3e-2f7c5d6e8b01";
     private static final String BATTERY_CHAR = "00002a19-0000-1000-8000-00805f9b34fb";
-    private static final String UNNAMED_SIG_CHAR = "00002a5f-0000-1000-8000-00805f9b34fb";
+    private static final String UNNAMED_UUID = "0000ff00-0000-1000-8000-00805f9b34fb";
+    private static final String PLX_CHAR = "00002a5f-0000-1000-8000-00805f9b34fb";
     private static final String CHAR_B = "00002a00-0000-1000-8000-00805f9b34fb";
 
     private final FakeScheduler scheduler = new FakeScheduler();
@@ -451,25 +452,25 @@ public class GattSessionTest {
     public void everySessionMessageUsesTheAppLabel() {
         connectAndDiscover();
 
-        session.subscribe(UNNAMED_SIG_CHAR, false);
-        session.descriptorWrite(UNNAMED_SIG_CHAR, GattSession.GATT_SUCCESS);
-        session.unsubscribe(UNNAMED_SIG_CHAR);
-        session.descriptorWrite(UNNAMED_SIG_CHAR, GattSession.GATT_SUCCESS);
+        session.subscribe(PLX_CHAR, false);
+        session.descriptorWrite(PLX_CHAR, GattSession.GATT_SUCCESS);
+        session.unsubscribe(PLX_CHAR);
+        session.descriptorWrite(PLX_CHAR, GattSession.GATT_SUCCESS);
         session.characteristicRead(BATTERY_CHAR, GattSession.GATT_SUCCESS);
 
-        assertTrue(listener.logs.contains("Notification subscription requested for 2a5f"));
-        assertTrue(listener.logs.contains("Unsubscribe requested for 2a5f"));
+        assertTrue(listener.logs.contains("Notification subscription requested for PLX Continuous Measurement"));
+        assertTrue(listener.logs.contains("Unsubscribe requested for PLX Continuous Measurement"));
         assertTrue("an unmatched read names the characteristic too",
                 listener.logs.contains("Ignored unmatched read result for Battery Level."));
     }
 
     @Test
-    public void anUnnamedSigCharacteristicLogsTheSameShortFormTheAppShows() {
+    public void anUuidMissingFromTheTablesLogsItsShortForm() {
         connectAndDiscover();
 
-        session.descriptorWrite(UNNAMED_SIG_CHAR, GattSession.GATT_SUCCESS);
+        session.descriptorWrite(UNNAMED_UUID, GattSession.GATT_SUCCESS);
 
-        assertTrue(listener.logs.contains("Ignored unmatched descriptor result for 2a5f."));
+        assertTrue(listener.logs.contains("Ignored unmatched descriptor result for ff00."));
     }
 
     @Test

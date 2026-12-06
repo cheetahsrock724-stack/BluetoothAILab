@@ -617,7 +617,8 @@ public final class GattSession {
 
     /**
      * A well-known characteristic's name, or the same short form the rest of the app shows, for log
-     * lines: 2a5f rather than 00002a5f, and 6b1d0002 for a vendor UUID.
+     * lines: a well-known UUID by its name, ff00 rather than 0000ff00 for an unassigned one, and
+     * 6b1d0002 for a vendor UUID.
      */
     private static String shortUuid(String uuid) {
         return GattNames.characteristicLabel(uuid);
