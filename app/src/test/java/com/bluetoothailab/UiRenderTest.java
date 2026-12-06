@@ -75,6 +75,67 @@ public class UiRenderTest {
         assertOnlyAudioCardsOfferATone(activity, "body", 2);
     }
 
+
+
+    /** A single populated control card, laid out directly so its action row can be inspected. */
+    @Test
+    public void renderPanelControlCard() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        android.widget.LinearLayout body = (android.widget.LinearLayout) privateField(activity, "body");
+        body.removeAllViews();
+        android.bluetooth.BluetoothGattCharacteristic characteristic =
+                new android.bluetooth.BluetoothGattCharacteristic(
+                        java.util.UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb"),
+                        android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ
+                                | android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE
+                                | android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY,
+                        android.bluetooth.BluetoothGattCharacteristic.PERMISSION_READ
+                                | android.bluetooth.BluetoothGattCharacteristic.PERMISSION_WRITE);
+        DevicePanel.Control control = DevicePanel.control(
+                characteristic.getUuid().toString(), characteristic.getProperties());
+        java.lang.reflect.Method panelControl = MainActivity.class.getDeclaredMethod(
+                "panelControl", android.bluetooth.BluetoothGattCharacteristic.class, DevicePanel.Control.class);
+        panelControl.setAccessible(true);
+        panelControl.invoke(activity, characteristic, control);
+        render(activity, "33-panel-control", 1080, 1300);
+        assertHasText(activity, "body", "Battery Level");
+    }
+
+    /** Advanced consoles with a selected device and an answer, using a synthetic link in the harness. */
+    @Test
+    public void renderAdvancedConsoleStates() throws Exception {
+        ActivityController<MainActivity> controller = Robolectric.buildActivity(MainActivity.class).setup();
+        MainActivity activity = controller.get();
+        selectFakeDevice(activity);
+        attachFakeGatt(activity);
+        renderPage(activity, "Device Panel", "30-panel-connected", 1080, 3000);
+        renderPage(activity, "ESP32 Controller", "31-esp32-connected", 1080, 2600);
+        java.lang.reflect.Method answer = MainActivity.class.getDeclaredMethod("answer", String.class);
+        answer.setAccessible(true);
+        answer.invoke(activity, "Which UUIDs does this service use?");
+        renderPage(activity, "AI Assistant", "32-assistant-answer", 1080, 3600);
+        assertHasText(activity, "body", "DEVICE PANEL");
+    }
+
+    /** Mirrors the service/characteristic shape Android reports after discovery, without a radio. */
+    private void attachFakeGatt(MainActivity activity) throws Exception {
+        android.bluetooth.BluetoothDevice device = android.bluetooth.BluetoothAdapter.getDefaultAdapter()
+                .getRemoteDevice("A4:CF:12:34:56:78");
+        android.bluetooth.BluetoothGatt gatt = org.robolectric.shadows.ShadowBluetoothGatt.newInstance(device);
+        android.bluetooth.BluetoothGattService service = new android.bluetooth.BluetoothGattService(
+                java.util.UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb"),
+                android.bluetooth.BluetoothGattService.SERVICE_TYPE_PRIMARY);
+        service.addCharacteristic(new android.bluetooth.BluetoothGattCharacteristic(
+                java.util.UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb"),
+                android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ
+                        | android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY,
+                android.bluetooth.BluetoothGattCharacteristic.PERMISSION_READ));
+        ((org.robolectric.shadows.ShadowBluetoothGatt) org.robolectric.shadow.api.Shadow.extract(gatt)).addDiscoverableService(service);
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField("gatt");
+        field.setAccessible(true);
+        field.set(activity, gatt);
+    }
+
     /** The Spanish resources must actually reach the real screens, not just the resource files. */
     @Test
     @Config(sdk = 33, qualifiers = "es-rES-w411dp-h891dp-xxhdpi")
@@ -522,7 +583,12 @@ public class UiRenderTest {
     private void render(MainActivity activity, String name, int width, int height) throws Exception {
         layout(activity, width, height);
         Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
-        activity.getWindow().getDecorView().draw(new Canvas(bitmap));
+        Canvas canvas = new Canvas(bitmap);
+        // Warm the native text/display-list cache, then draw the finished frame. Some platform
+        // controls do not paint their label on the first draw under Robolectric native graphics;
+        // the second pass is the rendered frame a device shows.
+        activity.getWindow().getDecorView().draw(canvas);
+        activity.getWindow().getDecorView().draw(canvas);
         File dir = new File("build/ui");
         dir.mkdirs();
         File file = new File(dir, name + ".png");

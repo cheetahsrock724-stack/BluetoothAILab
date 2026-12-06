@@ -63,9 +63,6 @@
 <string name="copy_032">PAIRED DEVICES</string>
 <string name="copy_033">NEWLY DISCOVERED</string>
 <string name="copy_034">No new classic devices discovered in this session.</string>
-<string name="copy_037">1 · Scan for BLE or Classic devices.
-2 · Tap a result to select it.
-3 · Play the test tone if it is an earbud or speaker.</string>
 <string name="copy_038">GO TO BLE SCANNER</string>
 <string name="copy_040">REFRESH GATT CACHE</string>
 <string name="copy_041">LINK QUALITY</string>
@@ -93,7 +90,6 @@
 <string name="copy_064">Controls appear once the device\'s services are discovered.</string>
 <string name="copy_065">No services reported yet. If this stays empty, use REFRESH GATT CACHE in the Inspector.</string>
 <string name="copy_066">Connect to your own ESP32 using Device Inspector first. No UUIDs, payloads, or commands are assumed. Configure values only from your device\'s documentation.</string>
-<string name="copy_067">CURRENT SELECTION</string>
 <string name="copy_068">No device selected.</string>
 <string name="copy_069">CHOOSE / INSPECT ESP32</string>
 <string name="copy_070">When connected, writable characteristics are listed with their actual observed UUIDs and properties in Device Inspector. Choose WRITE VALUE, enter bytes or UTF-8 text, review, then explicitly confirm before the write is sent.</string>
@@ -315,4 +311,20 @@ Call audio (SCO): %2$s</string>
     <string name="scan_start">START SCAN</string>
     <string name="scan_stop">STOP SCAN</string>
     <string name="scan_mix">%1$d / %2$d</string>
+    <string name="section_link">LINK</string>
+    <string name="no_paired">NO PAIRED DEVICES</string>
+    <string name="no_paired_body">Pair a device in Android settings to see it in this scanner.</string>
+    <string name="badge_local">LOCAL</string>
+    <string name="no_results">NO DEVICES FOUND</string>
+    <string name="section_query">ANALYSIS QUERY</string>
+    <string name="badge_events">%1$d EVENTS</string>
+    <string name="badge_saved">SAVED</string>
+    <string name="heading_classic">CLASSIC SCANNER</string>
+    <string name="badge_event_one">1 EVENT</string>
+    <string name="no_saved">NO SAVED SESSIONS</string>
+    <string name="no_services">NO GATT SERVICES</string>
+    <string name="action_read_short">READ</string>
+    <string name="action_write_short">WRITE</string>
+    <string name="action_notify_short">NOTIFY</string>
+    <string name="action_stop_short">STOP</string>
 </resources>

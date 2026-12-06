@@ -64,9 +64,6 @@
 <string name="copy_032">DISPOSITIVOS VINCULADOS</string>
 <string name="copy_033">DESCUBIERTOS AHORA</string>
 <string name="copy_034">No se han descubierto dispositivos Classic nuevos en esta sesión.</string>
-<string name="copy_037">1 · Escanea dispositivos BLE o Classic.
-2 · Toca un resultado para elegirlo.
-3 · Reproduce el tono si son auriculares o un altavoz.</string>
 <string name="copy_038">IR AL ESCÁNER BLE</string>
 <string name="copy_040">ACTUALIZAR CACHÉ GATT</string>
 <string name="copy_041">CALIDAD DEL ENLACE</string>
@@ -94,7 +91,6 @@
 <string name="copy_064">Los controles aparecen cuando se descubren los servicios del dispositivo.</string>
 <string name="copy_065">Aún no hay servicios. Si sigue vacío, usa ACTUALIZAR CACHÉ GATT en el Inspector.</string>
 <string name="copy_066">Conecta primero tu propio ESP32 con el Inspector. No se presuponen UUID, cargas ni comandos. Configura valores solo según la documentación de tu dispositivo.</string>
-<string name="copy_067">SELECCIÓN ACTUAL</string>
 <string name="copy_068">Ningún dispositivo seleccionado.</string>
 <string name="copy_069">ELEGIR / INSPECCIONAR ESP32</string>
 <string name="copy_070">Al conectar, el Inspector lista las características escribibles con sus UUID y propiedades observados. Elige ESCRIBIR VALOR, introduce bytes o texto UTF-8, revísalo y confirma antes de enviar.</string>
@@ -316,4 +312,20 @@ Audio de llamadas (SCO): %2$s</string>
     <string name="scan_start">INICIAR</string>
     <string name="scan_stop">DETENER</string>
     <string name="scan_mix">%1$d / %2$d</string>
+    <string name="section_link">ENLACE</string>
+    <string name="no_paired">SIN DISPOSITIVOS VINCULADOS</string>
+    <string name="no_paired_body">Vincula un dispositivo en los ajustes de Android para verlo en este escáner.</string>
+    <string name="badge_local">LOCAL</string>
+    <string name="no_results">SIN RESULTADOS</string>
+    <string name="section_query">CONSULTA DE ANÁLISIS</string>
+    <string name="badge_events">%1$d EVENTOS</string>
+    <string name="badge_saved">GUARDADA</string>
+    <string name="heading_classic">ESCÁNER CLÁSICO</string>
+    <string name="badge_event_one">1 EVENTO</string>
+    <string name="no_saved">SIN SESIONES GUARDADAS</string>
+    <string name="no_services">SIN SERVICIOS GATT</string>
+    <string name="action_read_short">LEER</string>
+    <string name="action_write_short">ESCRIBIR</string>
+    <string name="action_notify_short">NOTIFICAR</string>
+    <string name="action_stop_short">DETENER</string>
 </resources>
