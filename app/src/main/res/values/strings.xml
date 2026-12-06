@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="status_scanning">●  BLE SCANNING  ·  %1$s</string>
-    <string name="status_connection">●  %1$s  ·  %2$s</string>
     <string name="assistant_selected_query">Explain selected device and available services</string>
     <string name="notification_empty">No notification values yet. Enable notifications on a characteristic above; incoming values are listed here and included in CSV/JSON exports.</string>
     <string name="notification_latest">LATEST VALUE</string>
