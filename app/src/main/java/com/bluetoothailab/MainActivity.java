@@ -69,6 +69,9 @@ public class MainActivity extends Activity {
     private final int BG = Ui.BG, CYAN = Ui.ACCENT, MUTED = Ui.MUTED;
     private final AudioOut audioOut = new AudioOut(this);
     private LinearLayout root, body, header, navInner;
+    private android.widget.HorizontalScrollView navScroll;
+    private View navFade;
+    private TextView navHint;
     private final Map<Button, String> navChips = new LinkedHashMap<>();
     private TextView status;
     private BluetoothAdapter adapter;
@@ -298,15 +301,37 @@ public class MainActivity extends Activity {
         if(largeText()){
             String[][] all=new String[9][];
             System.arraycopy(rows,0,all,0,3);System.arraycopy(rows2,0,all,3,3);System.arraycopy(rows3,0,all,6,3);
-            android.widget.HorizontalScrollView sc=new android.widget.HorizontalScrollView(this);
-            sc.setHorizontalScrollBarEnabled(false);
-            sc.addView(navRow(all,false),new android.widget.FrameLayout.LayoutParams(-2,-2));
-            navInner.addView(sc,new LinearLayout.LayoutParams(-1,-2));
+            navScroll=new android.widget.HorizontalScrollView(this);
+            navScroll.setHorizontalScrollBarEnabled(false);
+            navScroll.addView(navRow(all,false),new android.widget.FrameLayout.LayoutParams(-2,-2));
+            // The fade and the hint are the only cue that seven more screens sit off-screen.
+            android.widget.FrameLayout holder=new android.widget.FrameLayout(this);
+            holder.addView(navScroll,new android.widget.FrameLayout.LayoutParams(-1,dp(48)));
+            navFade=new View(this);
+            navFade.setBackground(Ui.edgeFade(Ui.BG));
+            android.widget.FrameLayout.LayoutParams fade=new android.widget.FrameLayout.LayoutParams(dp(32),dp(48));
+            fade.gravity=Gravity.END; holder.addView(navFade,fade);
+            navInner.addView(holder,new LinearLayout.LayoutParams(-1,dp(48)));
+            navHint=Ui.label(this,"SWIPE FOR MORE SCREENS  →",Ui.MUTED,10,.08f,true);
+            navHint.setPadding(dp(4),dp(7),0,dp(2));
+            navInner.addView(navHint,new LinearLayout.LayoutParams(-1,-2));
+            navScroll.setOnScrollChangeListener((v,sx,sy,osx,osy)->refreshNavAffordance());
+            navScroll.post(this::refreshNavAffordance);
             return;
         }
         navInner.addView(navRow(rows,true),new LinearLayout.LayoutParams(-1,-2));
         navInner.addView(navRow(rows2,true),new LinearLayout.LayoutParams(-1,-2));
         navInner.addView(navRow(rows3,true),new LinearLayout.LayoutParams(-1,-2));
+    }
+    /** Hides the fade at the end of the row and the hint when the whole nav already fits. */
+    private void refreshNavAffordance(){
+        if(navScroll==null)return;
+        if(navFade!=null)navFade.setVisibility(navScroll.canScrollHorizontally(1)?View.VISIBLE:View.GONE);
+        if(navHint!=null){
+            View row=navScroll.getChildAt(0);
+            boolean wider=row!=null&&row.getWidth()>navScroll.getWidth();
+            navHint.setVisibility(wider?View.VISIBLE:View.GONE);
+        }
     }
     private LinearLayout navRow(String[][] items,boolean stretch){
         LinearLayout row=new LinearLayout(this); row.setOrientation(LinearLayout.HORIZONTAL);

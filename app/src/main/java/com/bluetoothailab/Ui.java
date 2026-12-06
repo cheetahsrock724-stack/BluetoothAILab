@@ -83,6 +83,12 @@ final class Ui {
         return rounded(base | 0x1a000000, radiusPx, 1, base | 0x55000000);
     }
 
+    /** A transparent-to-surface fade, marking the edge of a horizontally scrollable row. */
+    static GradientDrawable edgeFade(int color) {
+        return new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT,
+                new int[] {color & 0x00ffffff, color});
+    }
+
     static GradientDrawable outline(Context context, int strokeColor) {
         return rounded(SURFACE, dp(context, 20), Math.max(1, dp(context, 1)), strokeColor);
     }

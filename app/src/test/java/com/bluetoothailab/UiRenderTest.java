@@ -182,6 +182,7 @@ public class UiRenderTest {
         renderPage(activity, "Device Inspector", "23-scale2-inspector", w, h);
         assertChipsAreReadableAndTappable(activity);
         assertTrue("the 2.0 nav should scroll instead of squeezing labels", navScrolls(activity));
+        assertLargeTextNavIsDiscoverable(activity);
         sweepAllPages(activity, w, h, "2.0");
     }
 
@@ -235,17 +236,54 @@ public class UiRenderTest {
         assertTrue("layout problems:\n" + problems, problems.length() == 0);
     }
 
-    private boolean navScrolls(MainActivity activity) throws Exception {
-        java.lang.reflect.Field field = MainActivity.class.getDeclaredField("navInner");
+    /**
+     * The large-text nav must say that more screens exist and fade the edge that hides them, then
+     * drop the fade once the row is scrolled to its end.
+     */
+    private void assertLargeTextNavIsDiscoverable(MainActivity activity) throws Exception {
+        android.os.Looper looper = android.os.Looper.getMainLooper();
+        org.robolectric.Shadows.shadowOf(looper).idle();
+        android.widget.TextView hint = (android.widget.TextView) privateField(activity, "navHint");
+        assertNotNull("large-text nav has no scroll hint", hint);
+        assertEquals("the scroll hint must be visible", View.VISIBLE, hint.getVisibility());
+        assertTrue("the hint should name the swipe gesture",
+                hint.getText().toString().contains("SWIPE FOR MORE"));
+        View fade = (View) privateField(activity, "navFade");
+        assertNotNull("large-text nav has no edge fade", fade);
+        assertEquals("the fade should mark hidden chips at the start", View.VISIBLE, fade.getVisibility());
+        android.widget.HorizontalScrollView sc =
+                (android.widget.HorizontalScrollView) privateField(activity, "navScroll");
+        View row = sc.getChildAt(0);
+        assertTrue("the nav row must be wider than its viewport for this check",
+                row.getWidth() > sc.getWidth());
+        sc.scrollTo(row.getWidth(), 0);
+        org.robolectric.Shadows.shadowOf(looper).idle();
+        assertEquals("the fade must disappear at the end of the row", View.GONE, fade.getVisibility());
+        sc.scrollTo(0, 0);
+        org.robolectric.Shadows.shadowOf(looper).idle();
+        assertEquals("the fade must return at the start of the row", View.VISIBLE, fade.getVisibility());
+    }
+
+    private Object privateField(MainActivity activity, String name) throws Exception {
+        java.lang.reflect.Field field = MainActivity.class.getDeclaredField(name);
         field.setAccessible(true);
-        View nav = (View) field.get(activity);
-        if (!(nav instanceof android.view.ViewGroup)) {
-            return false;
+        return field.get(activity);
+    }
+
+    private boolean navScrolls(MainActivity activity) throws Exception {
+        return containsScroll((View) privateField(activity, "navInner"));
+    }
+
+    private boolean containsScroll(View view) {
+        if (view instanceof android.widget.HorizontalScrollView) {
+            return true;
         }
-        android.view.ViewGroup group = (android.view.ViewGroup) nav;
-        for (int i = 0; i < group.getChildCount(); i++) {
-            if (group.getChildAt(i) instanceof android.widget.HorizontalScrollView) {
-                return true;
+        if (view instanceof android.view.ViewGroup) {
+            android.view.ViewGroup group = (android.view.ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                if (containsScroll(group.getChildAt(i))) {
+                    return true;
+                }
             }
         }
         return false;
