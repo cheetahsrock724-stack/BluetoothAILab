@@ -20,10 +20,13 @@ public class ToneTraceTest {
         trace.finalRoute("this phone's speaker");
 
         String text = trace.format();
-        assertTrue(text, text.contains("Buds · Bluetooth media (A2DP) (#12) · preferred accepted"));
-        assertTrue(text, text.contains("Buds · Bluetooth call audio (SCO) (#13) · preferred rejected"));
-        assertTrue(text, text.contains("Bluetooth media · preferred → this phone's speaker"));
-        assertTrue(text, text.contains("Bluetooth call audio · preferred → failed · no SCO output"));
-        assertTrue(text, text.contains("Final: this phone's speaker"));
+        assertTrue(text, text.contains("Buds · music mode (A2DP) (#12)"));
+        assertTrue(text, text.contains("App request: accepted"));
+        assertTrue(text, text.contains("Buds · call mode (SCO) (#13)"));
+        assertTrue(text, text.contains("App request: rejected"));
+        assertTrue(text, text.contains("Bluetooth media · preferred → phone speaker"));
+        assertTrue(text, text.contains("Bluetooth call audio · preferred → failed: no SCO output"));
+        assertTrue(text, text.contains("Final: phone speaker"));
+        assertTrue(text, text.contains("Accepted: Android agreed to try that device."));
     }
 }

@@ -232,7 +232,7 @@ final class AudioOut {
             AudioDeviceInfo media = routes.media(target);
             Attempt mediaAttempt = media == null ? Attempt.skipped()
                     : playOn(media, AudioAttributes.USAGE_MEDIA, true);
-            trace.attempt("Bluetooth media · preferred", attemptResult(mediaAttempt));
+            trace.attempt("First try — Bluetooth music", attemptResult(mediaAttempt));
             AudioDeviceInfo played = mediaAttempt.device;
             boolean started = mediaAttempt.started;
             String failure = mediaAttempt.failure;
@@ -243,7 +243,7 @@ final class AudioOut {
             // Android's own media policy for the connected A2DP/LE device before trying call audio.
             if (media != null && started) {
                 Attempt defaultMedia = playOn(null, AudioAttributes.USAGE_MEDIA, true);
-                trace.attempt("Bluetooth media · default", attemptResult(defaultMedia));
+                trace.attempt("Second try — Android's normal music route", attemptResult(defaultMedia));
                 if (defaultMedia.failure != null) {
                     failure = defaultMedia.failure;
                 }
@@ -256,13 +256,13 @@ final class AudioOut {
             }
             AudioDeviceInfo sco = routes.sco(target);
             if (sco == null) {
-                trace.attempt("Bluetooth call audio · preferred", "no SCO output reported");
+                trace.attempt("Third try — Bluetooth call mode", "Android did not report a call-mode device");
             } else if (!routes.startSco(sco, previousMode)) {
-                trace.attempt("Bluetooth call audio · preferred", "could not start");
+                trace.attempt("Third try — Bluetooth call mode", "Android could not start it");
             } else {
                 Attempt scoAttempt = playOn(sco, AudioAttributes.USAGE_VOICE_COMMUNICATION, true);
                 routes.stopSco(previousMode);
-                trace.attempt("Bluetooth call audio · preferred", attemptResult(scoAttempt));
+                trace.attempt("Third try — Bluetooth call mode", attemptResult(scoAttempt));
                 started |= scoAttempt.started;
                 if (scoAttempt.failure != null) {
                     failure = scoAttempt.failure;
@@ -276,7 +276,7 @@ final class AudioOut {
             }
             if (played == null && !started) {
                 Attempt fallback = playOn(null, AudioAttributes.USAGE_MEDIA, false);
-                trace.attempt("Phone fallback", attemptResult(fallback));
+                trace.attempt("Last try — phone speaker", attemptResult(fallback));
                 started |= fallback.started;
                 if (fallback.failure != null) {
                     failure = fallback.failure;
@@ -286,7 +286,7 @@ final class AudioOut {
                 // The Bluetooth probes were silent on purpose. Play a normal tone so a missing
                 // headset route is still audible, and report the speaker route honestly.
                 Attempt fallback = playOn(null, AudioAttributes.USAGE_MEDIA, false);
-                trace.attempt("Phone fallback", attemptResult(fallback));
+                trace.attempt("Last try — phone speaker", attemptResult(fallback));
                 started |= fallback.started;
                 if (fallback.failure != null) {
                     failure = fallback.failure;
@@ -373,7 +373,7 @@ final class AudioOut {
         if (!attempt.started) {
             return "not tried";
         }
-        return attempt.device == null ? "route not reported" : route(attempt.device);
+        return attempt.device == null ? "Android did not say the route" : route(attempt.device);
     }
 
     private String finished(ToneTrace trace, AudioDeviceInfo device, AudioManager manager) {

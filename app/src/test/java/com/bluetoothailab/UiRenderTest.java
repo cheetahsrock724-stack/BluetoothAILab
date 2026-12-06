@@ -227,19 +227,25 @@ public class UiRenderTest {
         ToneTrace trace = new ToneTrace();
         trace.output("BtAILab Buds · Bluetooth media (A2DP) (#12)", true);
         trace.output("BtAILab Buds · Bluetooth call audio (SCO) (#13)", false);
-        trace.attempt("Bluetooth media · preferred", "this phone's speaker");
-        trace.attempt("Bluetooth media · default", "this phone's speaker");
-        trace.attempt("Bluetooth call audio · preferred", "could not start");
-        trace.attempt("Phone fallback", "this phone's speaker");
+        trace.attempt("First try — Bluetooth music", "this phone's speaker");
+        trace.attempt("Second try — Android's normal music route", "this phone's speaker");
+        trace.attempt("Third try — Bluetooth call mode", "could not start");
+        trace.attempt("Last try — phone speaker", "this phone's speaker");
         trace.finalRoute("this phone's speaker");
         setField(activity, "lastToneRoute", "this phone's speaker");
         setField(activity, "lastToneTrace", trace);
         renderPage(activity, "Device Inspector", "41-route-diagnostic", 1080, 3800);
         assertHasText(activity, "body", "ROUTE DIAGNOSTIC");
-        assertHasText(activity, "body", "preferred accepted");
-        assertHasText(activity, "body", "preferred rejected");
-        assertHasText(activity, "body", "Bluetooth media · preferred");
-        assertHasText(activity, "body", "Final: this phone's speaker");
+        assertHasText(activity, "body", "App request: accepted");
+        assertHasText(activity, "body", "App request: rejected");
+        assertHasText(activity, "body", "First try — Bluetooth music");
+        assertHasText(activity, "body", "Final: phone speaker");
+        assertHasText(activity, "body", "COPY DIAGNOSTIC");
+        findButton(activity, "COPY DIAGNOSTIC").performClick();
+        android.content.ClipboardManager clipboard = (android.content.ClipboardManager)
+                activity.getSystemService(android.content.Context.CLIPBOARD_SERVICE);
+        assertTrue(clipboard.getPrimaryClip().getItemAt(0).getText().toString()
+                .contains("First try — Bluetooth music"));
     }
 
     private Object field(MainActivity activity, String name) throws Exception {

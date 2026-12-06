@@ -400,5 +400,7 @@ Link: %3$s</string>
     <string name="audio_last_tone">LAST TONE</string>
     <string name="audio_diagnostic">ROUTE DIAGNOSTIC</string>
     <string name="audio_diagnostic_empty">Play the test tone to record the Bluetooth outputs and attempts.</string>
+    <string name="audio_diagnostic_copy">COPY DIAGNOSTIC</string>
+    <string name="audio_diagnostic_copy_empty">Play the test tone first, then copy the diagnostic.</string>
     <string name="audio_not_played">Test tone has not run yet.</string>
 </resources>

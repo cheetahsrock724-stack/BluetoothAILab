@@ -1003,6 +1003,13 @@ public class MainActivity extends Activity {
         diagnosticLabel.setPadding(0,dp(12),0,0);c.addView(diagnosticLabel);
         soundDiagnostic=Ui.label(this,diagnosticText(),Ui.MUTED,10.5f,0f,false);
         soundDiagnostic.setLineSpacing(dp(3),1f);soundDiagnostic.setPadding(0,dp(4),0,0);c.addView(soundDiagnostic);
+        Button copyDiagnostic=smallButton(getString(R.string.audio_diagnostic_copy),()->{
+            String text=lastToneTrace.format();
+            if(text.isEmpty()){toast(getString(R.string.audio_diagnostic_copy_empty));return;}
+            copyToClipboard(getString(R.string.audio_diagnostic)+"\n\n"+text);
+        });
+        LinearLayout.LayoutParams copyLp=new LinearLayout.LayoutParams(-1,dp(38));copyLp.setMargins(0,dp(10),0,0);
+        c.addView(copyDiagnostic,copyLp);
         LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2); lp.setMargins(0,dp(5),0,dp(5)); body.addView(c,lp);
     }
     private String toneStatusText(){return "not played yet".equals(lastToneRoute)?getString(R.string.audio_not_played):lastToneRoute;}
