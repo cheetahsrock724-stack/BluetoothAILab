@@ -12,15 +12,15 @@ import android.os.Build;
 /**
  * Plays the test jingle through Android's media route.
  *
- * <p>The app does not open an audio channel to a Bluetooth device - Android owns that. It renders
- * the tone, asks the media stack for its output devices, prefers the A2DP output that belongs to the
- * selected device, and reports which route the sound took so the screen never implies audio reached
- * a device that only speaks GATT.
+ * <p>Android owns audio routing, so this asks for the two routes a Bluetooth headset can offer: the
+ * A2DP media output first, then call audio (SCO), which is the only route some earbuds expose to an
+ * app. Each attempt reports the route it actually used, so the screen never claims a GATT-only
+ * peripheral heard anything. All work happens on a background thread; the listener is called once.
  */
 final class AudioOut {
 
     interface Listener {
-        void onAudioLog(String message);
+        void onRoute(String route);
     }
 
     private final Context context;
@@ -29,40 +29,106 @@ final class AudioOut {
         this.context = context;
     }
 
-    /** Starts playback and returns a readable route description; nothing blocks the UI thread. */
-    String play(BluetoothDevice device, Listener listener) {
-        String route = "this phone's speaker";
-        AudioDeviceInfo preferred = null;
-        AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+    void play(BluetoothDevice device, final Listener listener) {
+        final AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         String address = null;
         try {
             address = device == null ? null : device.getAddress();
         } catch (SecurityException ignored) {
         }
-        if (manager != null) {
-            try {
-                for (AudioDeviceInfo output : manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
-                    if (output.getType() != AudioDeviceInfo.TYPE_BLUETOOTH_A2DP) {
-                        continue;
-                    }
-                    if (address == null || (Build.VERSION.SDK_INT >= 28 && address.equals(output.getAddress()))) {
-                        preferred = output;
-                        CharSequence name = output.getProductName();
-                        route = name == null || name.length() == 0 ? "Bluetooth A2DP route" : name.toString();
-                        break;
-                    }
+        final String target = address;
+        new Thread(new Runnable() {
+            @Override
+            public void run() {
+                AudioDeviceInfo a2dp = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_A2DP, target);
+                if (a2dp != null && playOn(a2dp, AudioAttributes.USAGE_MEDIA)) {
+                    listener.onRoute(nameOf(manager, a2dp) + " · A2DP");
+                    return;
                 }
-            } catch (SecurityException ignored) {
+                AudioDeviceInfo sco = output(manager, AudioDeviceInfo.TYPE_BLUETOOTH_SCO, target);
+                if (sco != null && startSco(manager, sco)) {
+                    boolean played = playOn(null, AudioAttributes.USAGE_VOICE_COMMUNICATION);
+                    stopSco(manager);
+                    listener.onRoute(played ? nameOf(manager, sco) + " · call audio (SCO)"
+                            : "this phone's speaker · SCO route failed");
+                    return;
+                }
+                playOn(null, AudioAttributes.USAGE_MEDIA);
+                listener.onRoute(target == null ? "this phone's speaker"
+                        : "this phone's speaker · no A2DP or call route to this device");
             }
-            if (preferred == null && address != null) {
-                route = "this phone's speaker (no A2DP route to this device)";
-            }
+        }, "test-tone").start();
+    }
+
+    private AudioDeviceInfo output(AudioManager manager, int type, String address) {
+        if (manager == null) {
+            return null;
         }
-        short[] samples = TonePlayer.render();
+        AudioDeviceInfo anyOfType = null;
         try {
-            AudioTrack track = new AudioTrack.Builder()
+            for (AudioDeviceInfo output : manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                if (output.getType() != type) {
+                    continue;
+                }
+                // A BLE scan reports a different address from the Classic A2DP link to the same
+                // earbuds, so an exact match wins but any connected route of this kind is next.
+                if (address != null && Build.VERSION.SDK_INT >= 28 && address.equals(output.getAddress())) {
+                    return output;
+                }
+                if (anyOfType == null) {
+                    anyOfType = output;
+                }
+            }
+        } catch (SecurityException ignored) {
+        }
+        return anyOfType;
+    }
+
+    private String nameOf(AudioManager manager, AudioDeviceInfo device) {
+        CharSequence name = device.getProductName();
+        return name == null || name.length() == 0 ? "Bluetooth audio route" : name.toString();
+    }
+
+    /** Switches call audio to the headset, which is how earbuds that expose no A2DP route still sound. */
+    private boolean startSco(AudioManager manager, AudioDeviceInfo sco) {
+        if (manager == null) {
+            return false;
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                return manager.setCommunicationDevice(sco);
+            }
+            manager.startBluetoothSco();
+            manager.setBluetoothScoOn(true);
+            Thread.sleep(900);
+            return manager.isBluetoothScoOn();
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
+    private void stopSco(AudioManager manager) {
+        try {
+            if (Build.VERSION.SDK_INT >= 31) {
+                manager.clearCommunicationDevice();
+            } else {
+                manager.stopBluetoothSco();
+                manager.setBluetoothScoOn(false);
+            }
+        } catch (RuntimeException ignored) {
+        }
+    }
+
+    private boolean playOn(AudioDeviceInfo preferred, int usage) {
+        short[] samples = TonePlayer.render();
+        AudioTrack track = null;
+        try {
+            track = new AudioTrack.Builder()
                     .setAudioAttributes(new AudioAttributes.Builder()
-                            .setUsage(AudioAttributes.USAGE_MEDIA)
+                            .setUsage(usage)
                             .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
                             .build())
                     .setAudioFormat(new AudioFormat.Builder()
@@ -78,30 +144,21 @@ final class AudioOut {
             }
             track.write(samples, 0, samples.length);
             track.play();
-            releaseLater(track);
+            Thread.sleep(TonePlayer.durationMs() + 250);
+            return true;
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+            return false;
         } catch (RuntimeException e) {
-            listener.onAudioLog("Test tone could not play: " + e.getMessage());
-            return "no audio route (playback failed)";
-        }
-        return route;
-    }
-
-    /** Releases the track once the jingle has finished; static mode keeps samples off the heap. */
-    private void releaseLater(final AudioTrack track) {
-        new Thread(new Runnable() {
-            @Override
-            public void run() {
-                try {
-                    Thread.sleep(TonePlayer.durationMs() + 300);
-                } catch (InterruptedException e) {
-                    Thread.currentThread().interrupt();
-                }
+            return false;
+        } finally {
+            if (track != null) {
                 try {
                     track.stop();
                 } catch (IllegalStateException ignored) {
                 }
                 track.release();
             }
-        }, "test-tone-release").start();
+        }
     }
 }
