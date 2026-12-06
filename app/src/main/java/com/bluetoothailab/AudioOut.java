@@ -9,6 +9,9 @@ import android.media.AudioManager;
 import android.media.AudioTrack;
 import android.os.Build;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Plays the test jingle through Android's media route.
  *
@@ -28,6 +31,23 @@ final class AudioOut {
 
     AudioOut(Context context) {
         this.context = context;
+    }
+
+    /** Every output Android reports, so a screen can show the routes a tone would use. */
+    List<AudioRoute.Output> outputs() {
+        List<AudioRoute.Output> found = new ArrayList<>();
+        AudioManager manager = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        if (manager == null) {
+            return found;
+        }
+        try {
+            for (AudioDeviceInfo output : manager.getDevices(AudioManager.GET_DEVICES_OUTPUTS)) {
+                CharSequence name = output.getProductName();
+                found.add(new AudioRoute.Output(output.getType(), name == null ? null : name.toString()));
+            }
+        } catch (SecurityException ignored) {
+        }
+        return found;
     }
 
     void play(BluetoothDevice device, final Listener listener) {
@@ -64,8 +84,14 @@ final class AudioOut {
                 }
                 String where = played == null ? AudioRoute.kind(AudioDeviceInfo.TYPE_BUILTIN_SPEAKER)
                         : route(played);
-                listener.onRoute(target == null ? where
-                        : where + " · no Bluetooth audio route to this device");
+                if (target != null) {
+                    where = where + " · no Bluetooth audio route to this device";
+                }
+                int volume = manager == null ? 1 : manager.getStreamVolume(AudioManager.STREAM_MUSIC);
+                if (volume == 0) {
+                    where = where + " · media volume is 0";
+                }
+                listener.onRoute(where);
             }
         }, "test-tone").start();
     }

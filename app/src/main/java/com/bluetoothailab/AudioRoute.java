@@ -1,5 +1,8 @@
 package com.bluetoothailab;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /**
  * Names the audio output Android actually routed to.
  *
@@ -25,6 +28,21 @@ final class AudioRoute {
     static final int BLE_SPEAKER = 27;
 
     private AudioRoute() {
+    }
+
+    /** One output as Android reported it, kept free of Android types so the rules stay testable. */
+    static final class Output {
+        final int type;
+        final String name;
+
+        Output(int type, String name) {
+            this.type = type;
+            this.name = name == null ? "" : name.trim();
+        }
+
+        String label() {
+            return AudioRoute.label(type, name);
+        }
     }
 
     /** True for every output Android can treat as a Bluetooth headset or speaker. */
@@ -69,5 +87,56 @@ final class AudioRoute {
             return "USB audio";
         }
         return "audio output";
+    }
+
+    /**
+     * The two routes a headset can offer, and what to do when neither is there. This is the only
+     * place the app explains why a test tone could stay silent, so it names the route Android has
+     * and the Android setting that creates one.
+     */
+    static String summary(List<Output> outputs) {
+        Output media = first(outputs, BLUETOOTH_A2DP);
+        if (media == null) {
+            media = first(outputs, BLE_HEADSET);
+        }
+        if (media == null) {
+            media = first(outputs, BLE_SPEAKER);
+        }
+        Output call = first(outputs, BLUETOOTH_SCO);
+        StringBuilder text = new StringBuilder();
+        text.append("Media (A2DP): ").append(media == null ? "not connected" : media.label());
+        text.append("\nCall audio (SCO): ").append(call == null ? "not connected" : call.label());
+        if (hasHeadset(outputs)) {
+            text.append("\nAndroid currently has a Bluetooth audio route, so the test tone is offered "
+                    + "to it first. If it stays silent, check media volume.");
+        } else {
+            text.append("\nAndroid has no Bluetooth audio route yet. Pair the earbuds in Android "
+                    + "Settings › Bluetooth (not only in this app), then reopen this screen.");
+        }
+        return text.toString();
+    }
+
+    static boolean hasHeadset(List<Output> outputs) {
+        if (outputs == null) {
+            return false;
+        }
+        for (Output output : outputs) {
+            if (isHeadset(output.type)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    private static Output first(List<Output> outputs, int type) {
+        if (outputs == null) {
+            return null;
+        }
+        for (Output output : outputs) {
+            if (output.type == type) {
+                return output;
+            }
+        }
+        return null;
     }
 }

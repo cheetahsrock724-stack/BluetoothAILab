@@ -29,6 +29,7 @@ final class Ui {
     static final int OK = 0xff3ee08c;
 
     static final Typeface TITLE = Typeface.create("sans-serif-medium", Typeface.BOLD);
+    static final Typeface MONO = Typeface.MONOSPACE;
 
     private Ui() {
     }
@@ -64,6 +65,11 @@ final class Ui {
 
     static RippleDrawable button(Context context) {
         return ripple(context, RAISED, dp(context, 14), STROKE);
+    }
+
+    /** The filled treatment for the one action a screen exists for, so it is not just another row. */
+    static RippleDrawable filledButton(Context context) {
+        return ripple(context, ACCENT, dp(context, 14), ACCENT);
     }
 
     static RippleDrawable ripple(Context context, int fill, int radiusPx, int strokeColor) {

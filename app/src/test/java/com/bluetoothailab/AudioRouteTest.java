@@ -58,4 +58,42 @@ public class AudioRouteTest {
     @Test public void unknownTypesStayReadable() {
         assertEquals("audio output", AudioRoute.kind(0));
     }
+
+    @Test public void summaryWeatherBothRoutesArePresent() {
+        java.util.List<AudioRoute.Output> outputs = java.util.Arrays.asList(
+                new AudioRoute.Output(AudioRoute.BLUETOOTH_A2DP, "BtAILab Buds"),
+                new AudioRoute.Output(AudioRoute.BLUETOOTH_SCO, "BtAILab Buds"),
+                new AudioRoute.Output(AudioRoute.BUILTIN_SPEAKER, ""));
+        String summary = AudioRoute.summary(outputs);
+        assertTrue(summary.contains("Media (A2DP): BtAILab Buds · Bluetooth media (A2DP)"));
+        assertTrue(summary.contains("Call audio (SCO): BtAILab Buds · Bluetooth call audio (SCO)"));
+        assertTrue(summary.contains("currently has a Bluetooth audio route"));
+        assertFalse(summary.contains("Settings › Bluetooth"));
+    }
+
+    @Test public void summarySaysWhatToDoWhenNoRouteExists() {
+        java.util.List<AudioRoute.Output> outputs = java.util.Collections.singletonList(
+                new AudioRoute.Output(AudioRoute.BUILTIN_SPEAKER, ""));
+        String summary = AudioRoute.summary(outputs);
+        assertTrue(summary.contains("Media (A2DP): not connected"));
+        assertTrue(summary.contains("Call audio (SCO): not connected"));
+        assertTrue(summary.contains("Pair the earbuds"));
+        assertTrue(summary.contains("Settings › Bluetooth"));
+    }
+
+    @Test public void aBleHeadsetCountsAsAMediaRoute() {
+        java.util.List<AudioRoute.Output> outputs = java.util.Collections.singletonList(
+                new AudioRoute.Output(AudioRoute.BLE_HEADSET, "LE Buds"));
+        String summary = AudioRoute.summary(outputs);
+        assertTrue(summary.contains("Media (A2DP): LE Buds · BLE headset"));
+        assertTrue(AudioRoute.hasHeadset(outputs));
+        assertFalse(AudioRoute.hasHeadset(java.util.Collections.singletonList(
+                new AudioRoute.Output(AudioRoute.BUILTIN_SPEAKER, ""))));
+    }
+
+    @Test public void anEmptyRouteListIsAnEmptySummaryNotACrash() {
+        String summary = AudioRoute.summary(java.util.Collections.<AudioRoute.Output>emptyList());
+        assertTrue(summary.contains("not connected"));
+        assertFalse(AudioRoute.hasHeadset(null));
+    }
 }

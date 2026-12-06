@@ -46,6 +46,8 @@ public class UiRenderTest {
         renderPage(activity, "Activity Log", "05-log");
         renderPage(activity, "Settings", "06-settings");
         renderPage(activity, "AI Assistant", "07-assistant");
+        renderPage(activity, "Classic Scanner", "10-classic");
+        renderPage(activity, "ESP32 Controller", "11-esp32");
     }
 
     private void renderPage(MainActivity activity, String page, String name) throws Exception {
