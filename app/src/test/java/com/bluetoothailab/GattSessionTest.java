@@ -56,6 +56,7 @@ public class GattSessionTest {
         assertEquals(1, listener.connectRequests);
         assertEquals("Connecting…", session.status());
         assertTrue(scheduler.delays.contains(CONNECT_TIMEOUT_MS));
+        assertFalse("a first attempt is not a retry", session.isRetrying());
     }
 
     @Test
@@ -455,10 +456,34 @@ public class GattSessionTest {
         assertTrue(session.isRetrying());
 
         scheduler.fire(); // the delayed attempt starts
-        assertFalse(session.isRetrying());
+        assertTrue("a retried attempt in flight still counts as retrying", session.isRetrying());
 
         session.connectionStateChanged(GattSession.GATT_SUCCESS, true);
         assertFalse(session.isRetrying());
+    }
+
+    @Test
+    public void selectingAnotherDeviceCancelsARetryAttemptAlreadyInFlight() {
+        connectAndDiscover();
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, false); // schedules retry 1
+        scheduler.fire();                                               // retry attempt now in flight
+        assertEquals(2, listener.connectRequests);
+        assertTrue(session.isRetrying());
+
+        session.stopRetrying("device selection changed");
+
+        assertFalse(session.isRetrying());
+        assertEquals("Disconnected", session.status());
+        assertEquals("the host must close the half-open link", 1, listener.timeouts);
+        assertEquals(0, scheduler.size());
+
+        // The abandoned link reports success after the cancellation; it must not revive the session.
+        session.connectionStateChanged(GattSession.GATT_SUCCESS, true);
+
+        assertFalse(session.isConnected());
+        assertEquals("Disconnected", session.status());
+        assertTrue(transport.calls.isEmpty());
+        assertEquals(2, listener.connectRequests);
     }
 
     @Test

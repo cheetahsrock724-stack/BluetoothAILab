@@ -38,7 +38,7 @@ public final class GattSession {
         /** The session wants a connection attempt started now; the host opens the BluetoothGatt. */
         void onConnectRequested();
 
-        /** An attempt timed out without any callback; the host should close any half-open link. */
+        /** An attempt was abandoned (timed out or cancelled); close any half-open link. */
         void onConnectTimedOut();
 
         /** A notification or indication arrived; indication is true for an indicating characteristic. */
@@ -58,6 +58,7 @@ public final class GattSession {
     private Runnable attemptTimeout;
     private Runnable reconnectDelay;
     private boolean attemptAbandoned;
+    private boolean attemptIsRetry;
     private boolean retryPending;
     private final Map<String, Boolean> subscriptions = new LinkedHashMap<>();
     private final Map<String, Boolean> pendingConfiguration = new LinkedHashMap<>();
@@ -106,14 +107,15 @@ public final class GattSession {
         mtu = DEFAULT_MTU;
         status = "Connecting…";
         listener.onStateChanged();
-        startAttempt();
+        startAttempt(false);
     }
 
     /** From onConnectionStateChange: a non-zero status is an error, otherwise connectedNow is the state. */
     public void connectionStateChanged(int statusCode, boolean connectedNow) {
         if (attemptAbandoned) {
-            // The timeout already scheduled the retry; this callback is only the closed link.
+            // The retry was already handled (scheduled or cancelled); this is only its closed link.
             attemptAbandoned = false;
+            attemptIsRetry = false;
             connected = false;
             mtu = DEFAULT_MTU;
             forgetSubscriptions();
@@ -127,6 +129,7 @@ public final class GattSession {
         cancel(reconnectDelay);
         reconnectDelay = null;
         retryPending = false;
+        attemptIsRetry = false;
         forgetSubscriptions();
 
         if (statusCode != GATT_SUCCESS) {
@@ -244,15 +247,17 @@ public final class GattSession {
         listener.onLog("Ignored unmatched descriptor result for " + ownerCharacteristicUuid + ".");
     }
 
-    /** True while an automatic reconnect attempt is scheduled or running. */
+    /** True while an automatic reconnect is scheduled, or a retried attempt is in flight. */
     public boolean isRetrying() {
-        return retryPending;
+        return retryPending || (attemptTimeout != null && attemptIsRetry);
     }
 
     /** Stops automatic reconnection, for example when the user selects another device. */
     public void stopRetrying(String reason) {
+        boolean attemptInFlight = attemptTimeout != null;
         userDisconnected = true;
         retryPending = false;
+        attemptIsRetry = false;
         connected = false;
         mtu = DEFAULT_MTU;
         cancel(attemptTimeout);
@@ -261,6 +266,11 @@ public final class GattSession {
         reconnectDelay = null;
         status = "Disconnected";
         listener.onLog("automatic reconnect stopped: " + reason + ".");
+        if (attemptInFlight) {
+            // The attempt may still succeed; abandon the link so its callback is ignored.
+            attemptAbandoned = true;
+            listener.onConnectTimedOut();
+        }
         listener.onStateChanged();
     }
 
@@ -378,6 +388,7 @@ public final class GattSession {
     public void disconnect(String reason) {
         userDisconnected = true;
         retryPending = false;
+        attemptIsRetry = false;
         forgetSubscriptions();
         connected = false;
         mtu = DEFAULT_MTU;
@@ -400,8 +411,9 @@ public final class GattSession {
     }
 
     /** Schedules the connection timeout, then asks the host to open the link. */
-    private void startAttempt() {
+    private void startAttempt(boolean asRetry) {
         attemptAbandoned = false;
+        attemptIsRetry = asRetry;
         retryPending = false;
         cancel(attemptTimeout);
         cancel(reconnectDelay);
@@ -453,7 +465,7 @@ public final class GattSession {
         reconnectDelay = new Runnable() {
             @Override
             public void run() {
-                startAttempt();
+                startAttempt(true);
             }
         };
         scheduler.schedule(reconnectDelay, RECONNECT_DELAY_MS);
