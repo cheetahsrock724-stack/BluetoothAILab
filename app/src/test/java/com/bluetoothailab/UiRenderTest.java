@@ -47,15 +47,18 @@ public class UiRenderTest {
         renderPage(activity, "Device Inspector", "02-inspector");
         selectFakeDevice(activity);
         renderPage(activity, "Device Inspector", "09-inspector-selected");
+        assertHasText(activity, "body", "SECURITY AUDIT");
         // The tone must appear once: the card carries no action and the page has one button.
         assertOnlyAudioCardsOfferATone(activity, "body", 1);
         renderPage(activity, "Device Panel", "03-panel");
         renderPage(activity, "BLE Scanner", "04-scanner");
         renderPage(activity, "Activity Log", "05-log");
+        renderPage(activity, "Security Audit", "36-security-audit-empty");
         renderPage(activity, "Settings", "06-settings");
         assertHasText(activity, "body", "RUN DIAGNOSTICS");
         assertHasText(activity, "body", "RUN SESSION SELF-CHECK");
         assertHasText(activity, "body", "RECENT DEVICES: ON");
+        assertHasText(activity, "body", "SECURITY AUDIT");
         renderPage(activity, "AI Assistant", "07-assistant");
         assertHasText(activity, "body", "SEARCH SIGNAL REFERENCE");
         assertHasText(activity, "body", "OFFLINE SIGNAL REFERENCE");
@@ -77,6 +80,20 @@ public class UiRenderTest {
 
 
 
+
+
+    /** The full audit page with a synthetic writable serial characteristic. */
+    @Test
+    public void renderSecurityAuditFindings() throws Exception {
+        MainActivity activity = Robolectric.buildActivity(MainActivity.class).setup().get();
+        selectFakeDevice(activity);
+        attachFakeGatt(activity);
+        renderPage(activity, "Security Audit", "35-security-audit", 1080, 3000);
+        assertHasText(activity, "body", "Writable identity characteristic");
+        assertHasText(activity, "body", "2a25");
+        assertHasText(activity, "body", "HIGH");
+        assertHasText(activity, "body", "SCOPE & LIMITS");
+    }
 
     /** At 2x on a 360dp phone the two header status rows read as one left-aligned stack. */
     @Test
@@ -147,14 +164,18 @@ public class UiRenderTest {
                 .getRemoteDevice("A4:CF:12:34:56:78");
         android.bluetooth.BluetoothGatt gatt = org.robolectric.shadows.ShadowBluetoothGatt.newInstance(device);
         android.bluetooth.BluetoothGattService service = new android.bluetooth.BluetoothGattService(
-                java.util.UUID.fromString("0000180f-0000-1000-8000-00805f9b34fb"),
+                java.util.UUID.fromString("0000180a-0000-1000-8000-00805f9b34fb"),
                 android.bluetooth.BluetoothGattService.SERVICE_TYPE_PRIMARY);
         service.addCharacteristic(new android.bluetooth.BluetoothGattCharacteristic(
-                java.util.UUID.fromString("00002a19-0000-1000-8000-00805f9b34fb"),
+                java.util.UUID.fromString("00002a25-0000-1000-8000-00805f9b34fb"),
                 android.bluetooth.BluetoothGattCharacteristic.PROPERTY_READ
-                        | android.bluetooth.BluetoothGattCharacteristic.PROPERTY_NOTIFY,
-                android.bluetooth.BluetoothGattCharacteristic.PERMISSION_READ));
-        ((org.robolectric.shadows.ShadowBluetoothGatt) org.robolectric.shadow.api.Shadow.extract(gatt)).addDiscoverableService(service);
+                        | android.bluetooth.BluetoothGattCharacteristic.PROPERTY_WRITE,
+                android.bluetooth.BluetoothGattCharacteristic.PERMISSION_READ
+                        | android.bluetooth.BluetoothGattCharacteristic.PERMISSION_WRITE));
+        org.robolectric.shadows.ShadowBluetoothGatt shadow =
+                (org.robolectric.shadows.ShadowBluetoothGatt) org.robolectric.shadow.api.Shadow.extract(gatt);
+        shadow.addDiscoverableService(service);
+        gatt.discoverServices();
         java.lang.reflect.Field field = MainActivity.class.getDeclaredField("gatt");
         field.setAccessible(true);
         field.set(activity, gatt);
@@ -178,6 +199,9 @@ public class UiRenderTest {
         renderPage(activity, "BLE Scanner", "27-spanish-scanner");
         assertHasText(activity, "body", "ESCÁNER");
         assertHasText(activity, "body", "LIMPIAR");
+        renderPage(activity, "Security Audit", "37-spanish-audit");
+        assertHasText(activity, "body", "AUDITORÍA DE SEGURIDAD");
+        assertHasText(activity, "body", "Selecciona un dispositivo");
     }
 
     /** An opt-in remembered device must be visible on the Dashboard across an app start. */
@@ -350,7 +374,7 @@ public class UiRenderTest {
     private void sweepAllPages(MainActivity activity, int width, int height, String scale)
             throws Exception {
         String[] pages = {"Dashboard", "BLE Scanner", "Classic Scanner", "Devices", "Device Inspector",
-                "Device Panel", "ESP32 Controller", "AI Assistant", "Activity Log", "Settings"};
+                "Device Panel", "ESP32 Controller", "AI Assistant", "Security Audit", "Activity Log", "Settings"};
         float scaledDensity = activity.getResources().getDisplayMetrics().scaledDensity;
         float minPx = 10f * scaledDensity;
         StringBuilder problems = new StringBuilder();

@@ -220,7 +220,7 @@ public class MainActivity extends Activity {
             @Override public void cancel(Runnable task) { handler.removeCallbacks(task); }
         }, new GattSession.Listener() {
             @Override public void onLog(String message) { log("GATT " + message); }
-            @Override public void onStateChanged() { if ("Device Inspector".equals(page) || "ESP32 Controller".equals(page) || "Device Panel".equals(page)) showPage(page); }
+            @Override public void onStateChanged() { if ("Device Inspector".equals(page) || "ESP32 Controller".equals(page) || "Device Panel".equals(page) || "Security Audit".equals(page)) showPage(page); }
             @Override public void onMessage(String message) { toast(message); }
             @Override public void onNotification(String characteristicUuid, byte[] value, boolean indication) { notifications.add(System.currentTimeMillis(), characteristicUuid, value, indication); notificationArrived(); }
             @Override public void onConnectRequested() { startConnection(); }
@@ -334,7 +334,7 @@ public class MainActivity extends Activity {
         String previous=page; int previousScroll=scroll==null?0:scroll.getScrollY();
         page=p; bleListHost=null; bleCount=null; latestDetails=null; notificationSummary=null; notificationStatsLine=null; notificationTrend=null; notificationList=null; panelValues.clear(); body.removeAllViews(); emphasisUsed=false; soundDetails=null; radar=null; scanDuration=null; heroCount=null; heroMix=null;
         sectionNav();
-        if(p.equals("Dashboard")) dashboard(); else if(p.equals("BLE Scanner")) bleScreen(); else if(p.equals("Classic Scanner")) classicScreen(); else if(p.equals("Devices")) devicesPage(); else if(p.equals("Device Inspector")) inspector(); else if(p.equals("Device Panel")) panel(); else if(p.equals("ESP32 Controller")) controller(); else if(p.equals("AI Assistant")) assistant(); else if(p.equals("Activity Log")) logs(); else settings();
+        if(p.equals("Dashboard")) dashboard(); else if(p.equals("BLE Scanner")) bleScreen(); else if(p.equals("Classic Scanner")) classicScreen(); else if(p.equals("Devices")) devicesPage(); else if(p.equals("Device Inspector")) inspector(); else if(p.equals("Device Panel")) panel(); else if(p.equals("ESP32 Controller")) controller(); else if(p.equals("AI Assistant")) assistant(); else if(p.equals("Security Audit")) securityAudit(); else if(p.equals("Activity Log")) logs(); else settings();
         updateStatusChip();
         body.animate().cancel();
         body.setAlpha(1f);
@@ -385,7 +385,7 @@ public class MainActivity extends Activity {
     private String tabForPage(String p){
         if("Dashboard".equals(p))return "Dashboard";
         if("BLE Scanner".equals(p)||"Classic Scanner".equals(p))return "BLE Scanner";
-        if("Devices".equals(p)||"Device Inspector".equals(p)||"Device Panel".equals(p))return "Devices";
+        if("Devices".equals(p)||"Device Inspector".equals(p)||"Device Panel".equals(p)||"Security Audit".equals(p))return "Devices";
         return "Settings";
     }
     /** Four fixed destinations, each an icon, a label and a cyan selection rail. */
@@ -911,7 +911,7 @@ public class MainActivity extends Activity {
         boolean bondCompleted=bondRetry.onBondState(address,state);
         if(bondCompleted){DeviceRow target=row!=null?row:(connectTarget!=null&&connectTarget.address.equals(address)?connectTarget:null);if(target!=null&&gatt==null){connectTarget=target;log("Bonded; opening the GATT link to "+address+".");session.connect();}}
         else if(bondWasRequested&&state==BondState.NONE){log("Bond did not complete for "+address+"; no automatic connection will be made.");}
-        if("Device Inspector".equals(page)||"BLE Scanner".equals(page)||"Classic Scanner".equals(page))showPage(page);
+        if("Device Inspector".equals(page)||"BLE Scanner".equals(page)||"Classic Scanner".equals(page)||"Security Audit".equals(page))showPage(page);
     }
     /** Asks the system to bond the selected device; the bond receiver reopens the link when it completes. */
     private void bondSelected(){if(selected==null)return;if(!ready())return;try{ensureBondReceiver();boolean started=selected.device.createBond();if(started)bondRetry.request(selected.address);else bondRetry.clear();log(started?"Bonding requested for "+selected.address+".":"Bond request refused for "+selected.address+".");toast(started?"Bonding… confirm the pairing prompt.":"Bond request was refused.");showPage("Device Inspector");}catch(SecurityException e){requestBtPermissions();}}
@@ -953,6 +953,7 @@ public class MainActivity extends Activity {
         if("BLE".equals(selected.source))addButton(getString(R.string.copy_043),this::hackSelected);
         if(!hackReport.isEmpty()){card(getString(R.string.copy_044),hackReport.summary(this),null);note(getString(R.string.copy_045));}
         addButton(getString(R.string.copy_046),()->showPage("Device Panel"));
+        addButton(getString(R.string.audit_open),()->showPage("Security Audit"));
         if(gatt!=null)addButton(getString(R.string.copy_049),this::deviceInfo);
         DeviceRow infoTarget=gatt!=null&&connectTarget!=null?connectTarget:selected;
         if(!infoValues.isEmpty())card(getString(R.string.copy_050),DeviceInfo.card(infoTarget.name,infoTarget.address,infoValues),null);else note(getString(R.string.copy_051));
@@ -992,7 +993,7 @@ public class MainActivity extends Activity {
     private void startConnection(){if(connectTarget==null){session.connectionAttemptFailed();return;}try{gatt=connectTarget.device.connectGatt(this,false,gattCallback, BluetoothDevice.TRANSPORT_LE);transport.setGatt(gatt);if(gatt==null){toast("Connect request was refused.");session.connectionAttemptFailed();}}catch(SecurityException e){requestBtPermissions();session.connectionAttemptFailed();}catch(Exception e){toast("Connect failed: "+e.getMessage());session.connectionAttemptFailed();}}
     private final BluetoothGattCallback gattCallback=new BluetoothGattCallback(){
         @Override public void onConnectionStateChange(BluetoothGatt g,int statusCode,int newState){runOnUiThread(()->{if(g==ignoredGatt){log("Ignored the close of the link replaced for a cache refresh.");return;}boolean up=statusCode==BluetoothGatt.GATT_SUCCESS&&newState==BluetoothProfile.STATE_CONNECTED;if(!up){closeGatt(g);hackArmed=false;hackRunActive=false;log("GATT connection failure: "+GattFailures.explain(statusCode));}session.connectionStateChanged(statusCode,up);});}
-        @Override public void onServicesDiscovered(BluetoothGatt g,int statusCode){runOnUiThread(()->{int services=g.getServices()==null?0:g.getServices().size();session.servicesDiscovered(statusCode);if(GattCache.looksStale(statusCode==BluetoothGatt.GATT_SUCCESS,services))refreshGattCache("discovery reported success but no services",true);else if(statusCode==BluetoothGatt.GATT_SUCCESS){rearmSubscriptions();if(hackArmed)hackReadAll();}});}
+        @Override public void onServicesDiscovered(BluetoothGatt g,int statusCode){runOnUiThread(()->{int services=g.getServices()==null?0:g.getServices().size();session.servicesDiscovered(statusCode);if(GattCache.looksStale(statusCode==BluetoothGatt.GATT_SUCCESS,services))refreshGattCache("discovery reported success but no services",true);else if(statusCode==BluetoothGatt.GATT_SUCCESS){rearmSubscriptions();if(hackArmed)hackReadAll();if("Security Audit".equals(page))showPage(page);}});}
         @Override public void onCharacteristicRead(BluetoothGatt g,BluetoothGattCharacteristic c,int statusCode){byte[] v=c.getValue();runOnUiThread(()->{boolean ok=statusCode==0;String reading=ok?GattValues.decode(c.getUuid().toString(),v):null;if(hackRunActive)hackReport.add(c.getUuid().toString(),ok?v:null);else{toast(ok?"Read: "+(reading!=null?reading:hex(v)):"Read failed · "+statusCode);log("Characteristic read "+titleOf(c)+": "+(reading!=null?reading+" ("+hex(v)+")":hex(v)));}session.characteristicRead(c.getUuid().toString(),statusCode);updatePanelValue(c.getUuid().toString(),ok?v:null);if(infoRunActive&&DeviceInfo.targets().contains(c.getUuid().toString())){infoValues.put(c.getUuid().toString(),ok?v:null);infoReads++;if(infoReads>=infoReadTarget){infoRunActive=false;log("Device info read: "+infoValues.size()+" field(s).");toast("Device info read.");if("Device Inspector".equals(page)||"Device Panel".equals(page))showPage(page);}}if(hackRunActive){hackReads++;if(hackReads>=hackReadTarget){hackRunActive=false;log(TargetBrief.finished(hackReadable,hackReads)+" "+hackReport.failures()+" failed.");toast("HACK run complete · "+hackReport.size()+" value(s).");if("Device Inspector".equals(page)||"AI Assistant".equals(page))showPage(page);}}});}
         @Override public void onCharacteristicWrite(BluetoothGatt g,BluetoothGattCharacteristic c,int statusCode){runOnUiThread(()->{toast(statusCode==0?"Write complete":"Write failed · "+statusCode);log("Characteristic write result "+titleOf(c)+" · "+statusCode);session.characteristicWrite(c.getUuid().toString(),statusCode);});}
         @Override public void onCharacteristicChanged(BluetoothGatt g,BluetoothGattCharacteristic c){byte[] copy=c.getValue()==null?new byte[0]:c.getValue().clone();runOnUiThread(()->{session.notification(c.getUuid().toString(),copy);updatePanelValue(c.getUuid().toString(),copy);});}
@@ -1049,6 +1050,7 @@ public class MainActivity extends Activity {
         DeviceRow shown=gatt!=null&&connectTarget!=null?connectTarget:selected;
         int tone=linkUp()?Ui.OK:gatt!=null?Ui.ACCENT:Ui.MUTED;
         consoleHero(LabIcon.CHIP,shown.name,getString(R.string.copy_178,shown.address,bondLabel(shown.bond),session.status()),session.status().toUpperCase(Locale.US),tone);
+        addButton(getString(R.string.audit_open),()->showPage("Security Audit"));
         if(gatt==null){
             addEmphasisButton(getString(R.string.copy_047),this::connectSelected);
             playToneButton();
@@ -1298,6 +1300,131 @@ public class MainActivity extends Activity {
         catch(Throwable error){toast("The debug virtual peripheral is unavailable in this build.");}
     }
     private String appVersion(){try{String v=getPackageManager().getPackageInfo(getPackageName(),0).versionName;return v==null?"unknown":v;}catch(Exception e){return "unknown";}}
+    private void securityAudit(){
+        heading(getString(R.string.audit_heading));
+        note(getString(R.string.audit_intro));
+        if(selected==null){emptyState(LabIcon.SHIELD,getString(R.string.audit_no_device),getString(R.string.audit_select_device),getString(R.string.copy_038),()->showPage("BLE Scanner"));return;}
+        DeviceRow shown=gatt!=null&&connectTarget!=null?connectTarget:selected;
+        SecurityAudit.Report report=auditReport(shown);
+        consoleHero(LabIcon.SHIELD,shown.name,shown.address+" · "+shown.source,auditPostureLabel(report.posture),auditPostureTone(report.posture));
+        auditSummary(report);
+        sectionHeader(getString(R.string.audit_findings));
+        if(report.findings.isEmpty())emptyStateInto(body,LabIcon.SHIELD,getString(R.string.audit_no_findings_title),getString(R.string.audit_no_findings_body));
+        else for(SecurityAudit.Finding finding:report.findings)auditFindingCard(finding);
+        sectionHeader(getString(R.string.audit_scope_title));
+        note(getString(R.string.audit_scope_body));
+        addButton(getString(R.string.audit_refresh),()->showPage("Security Audit"));
+        addButton(getString(R.string.audit_inspector),()->showPage("Device Inspector"));
+    }
+    private SecurityAudit.Report auditReport(DeviceRow d){
+        List<SecurityAudit.Service> services=new ArrayList<>();
+        boolean observed=false;
+        try{
+            if(gatt!=null&&gatt.getServices()!=null){
+                observed=true;
+                for(BluetoothGattService service:gatt.getServices()){
+                    List<SecurityAudit.Characteristic> characteristics=new ArrayList<>();
+                    for(BluetoothGattCharacteristic characteristic:service.getCharacteristics()){
+                        characteristics.add(new SecurityAudit.Characteristic(characteristic.getUuid().toString(),characteristic.getProperties(),characteristic.getPermissions()));
+                    }
+                    services.add(new SecurityAudit.Service(service.getUuid().toString(),characteristics));
+                }
+            }
+        }catch(Exception ignored){observed=false;}
+        String unnamed=getString(R.string.copy_215);
+        boolean named=d.name!=null&&!d.name.trim().isEmpty()&&!d.name.equals(unnamed);
+        String transport="BLE".equals(d.source)?"BLE":"CLASSIC";
+        return SecurityAudit.audit(new SecurityAudit.Device(d.name,d.address,transport,d.bond,named,observed,services));
+    }
+    private void auditSummary(SecurityAudit.Report report){
+        LinearLayout card=cardShell();
+        String coverageText=report.gattObserved?getString(R.string.audit_coverage,getResources().getQuantityString(R.plurals.audit_service_count,report.serviceCount,report.serviceCount),getResources().getQuantityString(R.plurals.audit_characteristic_count,report.characteristicCount,report.characteristicCount)):getString(R.string.audit_coverage_none);
+        TextView coverage=Ui.label(this,coverageText,Ui.MUTED,11.5f,.01f,false);
+        coverage.setLineSpacing(dp(3),1f);card.addView(coverage);
+        LinearLayout counts=new LinearLayout(this);counts.setOrientation(LinearLayout.HORIZONTAL);counts.setGravity(Gravity.CENTER_VERTICAL);
+        counts.addView(badge(getString(R.string.audit_high)+" "+report.high,report.high>0?Ui.MAGENTA:Ui.MUTED));
+        LinearLayout.LayoutParams gap=new LinearLayout.LayoutParams(-2,-2);gap.setMargins(dp(6),0,0,0);counts.addView(badge(getString(R.string.audit_medium)+" "+report.medium,report.medium>0?Ui.WARN:Ui.MUTED),gap);
+        LinearLayout.LayoutParams gap2=new LinearLayout.LayoutParams(-2,-2);gap2.setMargins(dp(6),0,0,0);counts.addView(badge(getString(R.string.audit_low)+" "+report.low,report.low>0?Ui.BLUE:Ui.MUTED),gap2);
+        LinearLayout.LayoutParams gap3=new LinearLayout.LayoutParams(-2,-2);gap3.setMargins(dp(6),0,0,0);counts.addView(badge(getString(R.string.audit_info)+" "+report.info,report.info>0?Ui.MUTED:Ui.MUTED),gap3);
+        android.widget.HorizontalScrollView strip=new android.widget.HorizontalScrollView(this);strip.setHorizontalScrollBarEnabled(false);strip.setFillViewport(true);
+        strip.addView(counts,new android.widget.HorizontalScrollView.LayoutParams(-2,-2));
+        LinearLayout.LayoutParams slp=new LinearLayout.LayoutParams(-1,-2);slp.setMargins(0,dp(10),0,0);card.addView(strip,slp);
+        if(report.gattObserved){
+            TextView writable=Ui.label(this,report.writableCount==0?getString(R.string.audit_writable_none):getResources().getQuantityString(R.plurals.audit_writable_count,report.writableCount,report.writableCount),Ui.MUTED,11,.01f,false);
+            writable.setPadding(0,dp(8),0,0);card.addView(writable);
+        }
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(6),0,dp(4));body.addView(card,lp);
+    }
+    private void auditFindingCard(SecurityAudit.Finding finding){
+        int tone=auditSeverityTone(finding.severity);
+        LinearLayout card=cardShell();
+        LinearLayout head=new LinearLayout(this);head.setOrientation(LinearLayout.HORIZONTAL);head.setGravity(Gravity.TOP);
+        head.addView(badge(getString(auditSeverityRes(finding.severity)),tone));
+        TextView title=Ui.label(this,getString(auditTitleRes(finding.code)),Ui.TEXT,13,.01f,true);
+        title.setMaxLines(3);title.setLineSpacing(dp(2),1f);
+        LinearLayout.LayoutParams tlp=new LinearLayout.LayoutParams(0,-2,1);tlp.setMargins(dp(9),0,0,0);head.addView(title,tlp);
+        card.addView(head);
+        TextView evidenceLabel=Ui.label(this,getString(R.string.audit_evidence),tone,9.5f,.10f,true);evidenceLabel.setPadding(0,dp(12),0,0);card.addView(evidenceLabel);
+        TextView evidence=Ui.label(this,finding.evidence,Ui.TEXT,10.5f,0f,false);evidence.setText(Ui.mono(finding.evidence));evidence.setLineSpacing(dp(3),1f);evidence.setPadding(dp(9),dp(8),dp(9),dp(8));evidence.setBackground(Ui.rounded(Ui.BG,dp(6),Math.max(1,dp(1)),Ui.STROKE));
+        LinearLayout.LayoutParams elp=new LinearLayout.LayoutParams(-1,-2);elp.setMargins(0,dp(5),0,0);card.addView(evidence,elp);
+        TextView assessmentLabel=Ui.label(this,getString(R.string.audit_assessment),Ui.MUTED,9.5f,.10f,true);assessmentLabel.setPadding(0,dp(10),0,0);card.addView(assessmentLabel);
+        TextView detail=Ui.label(this,getString(auditDetailRes(finding.code)),Ui.MUTED,11.5f,.005f,false);detail.setLineSpacing(dp(3),1f);detail.setPadding(0,dp(4),0,0);card.addView(detail);
+        LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(-1,-2);lp.setMargins(0,dp(4),0,dp(4));body.addView(card,lp);
+    }
+    private int auditTitleRes(SecurityAudit.Code code){
+        if(code==SecurityAudit.Code.WRITABLE_IDENTITY)return R.string.audit_title_writable_identity;
+        if(code==SecurityAudit.Code.CLINICAL_WRITE)return R.string.audit_title_clinical_write;
+        if(code==SecurityAudit.Code.UNBONDED_WRITE)return R.string.audit_title_unbonded_write;
+        if(code==SecurityAudit.Code.UNAUTHENTICATED_WRITE)return R.string.audit_title_unauth_write;
+        if(code==SecurityAudit.Code.ENCRYPTED_WITHOUT_MITM)return R.string.audit_title_encrypted_no_mitm;
+        if(code==SecurityAudit.Code.UNDECLARED_WRITE_PERMISSION)return R.string.audit_title_undeclared_write;
+        if(code==SecurityAudit.Code.WRITE_WITHOUT_RESPONSE)return R.string.audit_title_no_response;
+        if(code==SecurityAudit.Code.SENSITIVE_SERVICE)return R.string.audit_title_sensitive_service;
+        if(code==SecurityAudit.Code.VENDOR_SERVICE)return R.string.audit_title_vendor_service;
+        if(code==SecurityAudit.Code.NO_ADVERTISED_NAME)return R.string.audit_title_no_name;
+        if(code==SecurityAudit.Code.NO_GATT_COVERAGE)return R.string.audit_title_no_gatt;
+        return R.string.audit_title_classic;
+    }
+    private int auditDetailRes(SecurityAudit.Code code){
+        if(code==SecurityAudit.Code.WRITABLE_IDENTITY)return R.string.audit_detail_writable_identity;
+        if(code==SecurityAudit.Code.CLINICAL_WRITE)return R.string.audit_detail_clinical_write;
+        if(code==SecurityAudit.Code.UNBONDED_WRITE)return R.string.audit_detail_unbonded_write;
+        if(code==SecurityAudit.Code.UNAUTHENTICATED_WRITE)return R.string.audit_detail_unauth_write;
+        if(code==SecurityAudit.Code.ENCRYPTED_WITHOUT_MITM)return R.string.audit_detail_encrypted_no_mitm;
+        if(code==SecurityAudit.Code.UNDECLARED_WRITE_PERMISSION)return R.string.audit_detail_undeclared_write;
+        if(code==SecurityAudit.Code.WRITE_WITHOUT_RESPONSE)return R.string.audit_detail_no_response;
+        if(code==SecurityAudit.Code.SENSITIVE_SERVICE)return R.string.audit_detail_sensitive_service;
+        if(code==SecurityAudit.Code.VENDOR_SERVICE)return R.string.audit_detail_vendor_service;
+        if(code==SecurityAudit.Code.NO_ADVERTISED_NAME)return R.string.audit_detail_no_name;
+        if(code==SecurityAudit.Code.NO_GATT_COVERAGE)return R.string.audit_detail_no_gatt;
+        return R.string.audit_detail_classic;
+    }
+    private int auditSeverityRes(SecurityAudit.Severity severity){
+        if(severity==SecurityAudit.Severity.HIGH)return R.string.audit_high;
+        if(severity==SecurityAudit.Severity.MEDIUM)return R.string.audit_medium;
+        if(severity==SecurityAudit.Severity.LOW)return R.string.audit_low;
+        return R.string.audit_info;
+    }
+    private int auditSeverityTone(SecurityAudit.Severity severity){
+        if(severity==SecurityAudit.Severity.HIGH)return Ui.MAGENTA;
+        if(severity==SecurityAudit.Severity.MEDIUM)return Ui.WARN;
+        if(severity==SecurityAudit.Severity.LOW)return Ui.BLUE;
+        return Ui.MUTED;
+    }
+    private String auditPostureLabel(SecurityAudit.Posture posture){
+        if(posture==SecurityAudit.Posture.EXPOSED)return getString(R.string.audit_posture_exposed);
+        if(posture==SecurityAudit.Posture.ATTENTION)return getString(R.string.audit_posture_attention);
+        if(posture==SecurityAudit.Posture.REVIEW)return getString(R.string.audit_posture_review);
+        if(posture==SecurityAudit.Posture.INCOMPLETE)return getString(R.string.audit_posture_incomplete);
+        return getString(R.string.audit_posture_clear);
+    }
+    private int auditPostureTone(SecurityAudit.Posture posture){
+        if(posture==SecurityAudit.Posture.EXPOSED)return Ui.MAGENTA;
+        if(posture==SecurityAudit.Posture.ATTENTION)return Ui.WARN;
+        if(posture==SecurityAudit.Posture.REVIEW)return Ui.BLUE;
+        if(posture==SecurityAudit.Posture.INCOMPLETE)return Ui.MUTED;
+        return Ui.OK;
+    }
     private void settings(){
         heading(getString(R.string.tab_settings));note(getString(R.string.copy_095));
         sectionHeader(getString(R.string.system_title));
@@ -1310,6 +1437,7 @@ public class MainActivity extends Activity {
         if(gatt!=null)addButton(getString(R.string.copy_101),()->{disconnectGatt();showPage("Settings");});
         sectionHeader(getString(R.string.tools_title));note(getString(R.string.tools_note));
         toolRow(LabIcon.DEVICES,getString(R.string.nav_inspector),()->showPage(selected==null?"Devices":"Device Inspector"));
+        toolRow(LabIcon.SHIELD,getString(R.string.nav_audit),()->showPage("Security Audit"));
         toolRow(LabIcon.CHIP,getString(R.string.nav_panel),()->showPage("Device Panel"));
         toolRow(LabIcon.BLUETOOTH,getString(R.string.nav_esp32),()->showPage("ESP32 Controller"));
         toolRow(LabIcon.SHIELD,getString(R.string.nav_assistant),()->showPage("AI Assistant"));
