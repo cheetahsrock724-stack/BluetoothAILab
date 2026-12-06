@@ -34,6 +34,23 @@ public class TargetBriefTest {
     }
 
     @Test
+    public void aClassicSelectionSaysTheRunIsBleOnly() {
+        String brief = TargetBrief.acquired("Headset", "11:22:33:44:55:66", "PAIRED", 0);
+
+        assertTrue(brief.contains("HACK DEVICE is BLE-only"));
+        assertTrue(brief.contains("this selection came from PAIRED"));
+        assertTrue("a Classic selection must not promise a GATT run", !brief.contains("exposes READ."));
+    }
+
+    @Test
+    public void aBleSelectionStillPromisesTheRun() {
+        String brief = TargetBrief.acquired("ESP32", "AA", "BLE", -40);
+
+        assertTrue(brief.contains("exposes READ."));
+        assertTrue(!brief.contains("BLE-only"));
+    }
+
+    @Test
     public void theSurfaceCountsEveryLevel() {
         assertEquals("SURFACE: 3 service(s) · 11 characteristic(s) · 4 readable.",
                 TargetBrief.surface(3, 11, 4));

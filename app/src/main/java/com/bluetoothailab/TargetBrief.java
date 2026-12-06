@@ -17,8 +17,12 @@ public final class TargetBrief {
     public static String acquired(String name, String address, String source, int rssi) {
         String target = name == null || name.trim().isEmpty() ? "(unnamed device)" : name;
         String signal = rssi == 0 ? "signal not reported" : rssi + " dBm";
-        return "TARGET ACQUIRED\n" + target + " · " + address + "\n" + source + " · " + signal + "\n"
-                + "HACK DEVICE connects, enumerates every service and characteristic, and reads each"
+        String brief = "TARGET ACQUIRED\n" + target + " · " + address + "\n" + source + " · " + signal + "\n";
+        if (!"BLE".equals(source)) {
+            return brief + "HACK DEVICE is BLE-only: this selection came from " + source
+                    + ", which is not a GATT link, so the run cannot be started here.";
+        }
+        return brief + "HACK DEVICE connects, enumerates every service and characteristic, and reads each"
                 + " characteristic that exposes READ.";
     }
 
